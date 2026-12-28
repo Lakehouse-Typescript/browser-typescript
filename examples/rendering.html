@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Passo del Lago · Field Atlas</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #143f3d;
+        --red: #c84426;
+        --paper: #fbf8ee;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/24px Arial;
+      }
+      main {
+        width: 960px;
+        margin: auto;
+        padding: 0 52px;
+      }
+      header,
+      .intro,
+      nav,
+      footer,
+      .key {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      header {
+        height: 76px;
+        border-bottom: 1px solid var(--ink);
+      }
+      strong {
+        font: bold 28px/32px Georgia;
+        letter-spacing: -1px;
+      }
+      b,
+      small,
+      dt,
+      footer {
+        font: bold 12px/18px monospace;
+        letter-spacing: 1.1px;
+        text-transform: uppercase;
+      }
+      b {
+        color: var(--red);
+      }
+      .intro {
+        height: 148px;
+      }
+      h1 {
+        font: 56px/64px Georgia;
+        letter-spacing: -2px;
+        margin: 4px 0 0;
+      }
+      nav {
+        border: 1px solid #b5c2b8;
+        padding: 3px;
+        border-radius: 28px;
+      }
+      button {
+        color: var(--ink);
+        border: 0;
+        background: transparent;
+        border-radius: 24px;
+        font: bold 14px/20px Arial;
+        padding: 10px 20px;
+      }
+      button[aria-pressed="true"] {
+        color: white;
+        background: var(--ink);
+      }
+      .print {
+        display: none;
+      }
+      @media print {
+        nav {
+          display: none;
+        }
+        .print {
+          display: block;
+        }
+      }
+      canvas {
+        display: block;
+        width: 856px;
+        height: 240px;
+      }
+      .key {
+        margin-top: 8px;
+        margin-bottom: 26px;
+        font: 13px/20px monospace;
+        color: #45655f;
+      }
+      dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border-top: 1px solid var(--ink);
+        padding: 20px 0;
+      }
+      dl div + div {
+        border-left: 1px solid #c7d1c6;
+        padding-left: 26px;
+      }
+      dd {
+        margin: 5px 0 0;
+        font: 30px/36px Georgia;
+      }
+      footer {
+        padding: 16px 0;
+        border-top: 1px solid #c7d1c6;
+        color: #526962;
+        font-weight: 400;
+        font-size: 11px;
+      }
+      a {
+        color: var(--red);
+      }
+      @media print {
+        footer {
+          letter-spacing: normal;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><strong>Field Atlas</strong><small>Route profiles &nbsp; / &nbsp; No. 07</small></header>
+      <div class="intro">
+        <div>
+          <b>Alpine trails &nbsp; / &nbsp; <span id="route"></span></b>
+          <h1>Passo del Lago</h1>
+        </div>
+        <nav aria-label="Route"><button id="lake">Lakeshore</button><button id="ridge">Ridge</button></nav>
+        <small class="print">Elevation in metres</small>
+      </div>
+      <canvas width="856" height="240" aria-label="Elevation profile along the selected route"></canvas>
+      <div class="key">
+        <span>0 km</span><span id="quarter"></span><span id="half"></span><span id="three"></span
+        ><span id="end"></span>
+      </div>
+      <dl>
+        <div>
+          <dt>Distance</dt>
+          <dd id="distance"></dd>
+        </div>
+        <div>
+          <dt>Walking time</dt>
+          <dd id="time"></dd>
+        </div>
+        <div>
+          <dt>Ascent</dt>
+          <dd id="ascent"></dd>
+        </div>
+        <div>
+          <dt>Highest point</dt>
+          <dd id="summit"></dd>
+        </div>
+      </dl>
+      <footer>
+        <span>Field Atlas &nbsp; · &nbsp; Illustrative route data</span
+        ><a href="https://www.openstreetmap.org/">OpenStreetMap</a>
+      </footer>
+    </main>
+    <script>
+      const select = (id) => document.getElementById(id)
+      const pen = document.querySelector("canvas").getContext("2d")
+      const routes = {
+        ridge: {
+          label: "Ridge",
+          km: 12,
+          time: "4 h 20 min",
+          heights: [
+            24, 34, 60, 53, 85, 116, 108, 125, 156, 171, 207, 175, 160, 131, 115, 128, 89, 78, 48, 59, 30,
+          ],
+        },
+        lake: {
+          label: "Lakeshore",
+          km: 8,
+          time: "2 h 15 min",
+          heights: [24, 28, 43, 39, 56, 74, 66, 54, 59, 76, 95, 77, 85, 71, 63, 50, 37, 46, 40, 32, 30],
+        },
+      }
+      function display(id) {
+        const { label, km, time, heights } = routes[id]
+        select("route").textContent = label
+        for (const option of Object.keys(routes))
+          select(option).setAttribute("aria-pressed", String(id === option))
+        const total = heights.reduce((sum, h, i) => (i ? sum + Math.max(0, h - heights[i - 1]) : 0), 0)
+        const peak = Math.max(...heights)
+        select("ascent").textContent = total * 3 + " m"
+        select("summit").textContent = 1700 + peak * 3 + " m"
+        select("distance").textContent = km + " km"
+        select("time").textContent = time
+        ;["quarter", "half", "three", "end"].forEach(
+          (name, i) => (select(name).textContent = ((i + 1) * km) / 4 + " km"),
+        )
+        pen.clearRect(0, 0, 856, 240)
+        pen.strokeStyle = "#d7dbce"
+        for (let y = 29; y < 240; y += 52) {
+          pen.beginPath()
+          pen.moveTo(0, y + 0.5)
+          pen.lineTo(856, y + 0.5)
+          pen.stroke()
+        }
+        const fill = pen.createLinearGradient(0, 30, 0, 240)
+        fill.addColorStop(0, "#218979")
+        fill.addColorStop(1, "#b9d9c2")
+        const step = 856 / (heights.length - 1)
+        pen.beginPath()
+        heights.forEach((h, i) => (i ? pen.lineTo(i * step, 239 - h) : pen.moveTo(0, 239 - h)))
+        pen.lineWidth = 2
+        pen.strokeStyle = "#175c57"
+        pen.stroke()
+        pen.lineTo(856, 240)
+        pen.lineTo(0, 240)
+        pen.closePath()
+        pen.fillStyle = fill
+        pen.fill()
+        const x = step * heights.indexOf(peak),
+          y = 239 - peak
+        pen.fillStyle = "#d94c28"
+        pen.beginPath()
+        pen.arc(x, y, 7, 0, 2 * Math.PI)
+        pen.fill()
+        pen.font = "bold 14px Arial"
+        pen.textAlign = "center"
+        pen.fillText(1700 + peak * 3 + " m", x, y - 14)
+        pen.lineWidth = 1
+        pen.strokeStyle = "#143f3d"
+        pen.beginPath()
+        pen.moveTo(0, 239.5)
+        pen.lineTo(856, 239.5)
+        pen.stroke()
+      }
+      for (const id of Object.keys(routes)) select(id).onclick = () => display(id)
+      display("lake")
+    </script>
+  </body>
+</html>

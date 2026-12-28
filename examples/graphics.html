@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The lake crossing · Field Atlas</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #143f3d;
+        --paper: #faf7ee;
+        --rust: #ba3f25;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/22px Arial;
+      }
+      main {
+        width: 960px;
+        padding: 0 42px;
+        margin: auto;
+      }
+      header,
+      section,
+      footer,
+      .controls,
+      .station {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      header {
+        height: 66px;
+        border-bottom: 1px solid var(--ink);
+      }
+      strong {
+        font: bold 28px/32px Georgia;
+        letter-spacing: -1px;
+      }
+      small,
+      .label,
+      .folio,
+      button {
+        font: bold 12px/18px monospace;
+        letter-spacing: 1.1px;
+        text-transform: uppercase;
+      }
+      .label {
+        color: var(--rust);
+      }
+      section {
+        height: 111px;
+      }
+      h1 {
+        font: 50px/54px Georgia;
+        margin: 4px 0 0;
+        letter-spacing: -1.7px;
+      }
+      button {
+        border: 1px solid var(--ink);
+        background: var(--ink);
+        color: var(--paper);
+        border-radius: 30px;
+        padding: 10px 22px;
+        cursor: pointer;
+      }
+      figure {
+        position: relative;
+        margin: 0;
+        width: 876px;
+        height: 350px;
+        overflow: hidden;
+        background: #acd9d2;
+      }
+      svg {
+        display: block;
+      }
+      #terrain {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      #car {
+        position: absolute;
+        left: 64px;
+        top: 142px;
+        width: 76px;
+        height: 89px;
+        animation: cross 6s ease-in-out infinite alternate;
+        cursor: pointer;
+      }
+      #cabin {
+        transform-origin: 38px 4px;
+        animation: rock 3s ease-in-out infinite;
+      }
+      .marker {
+        position: absolute;
+        top: -4px;
+        left: -6px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #df4f2d;
+        animation: advance 6s ease-in-out infinite alternate;
+      }
+      @keyframes cross {
+        from {
+          transform: translate(0px, 0px);
+        }
+        to {
+          transform: translate(672px, -96px);
+        }
+      }
+      @keyframes rock {
+        0%,
+        100% {
+          transform: rotate(-4deg);
+        }
+        50% {
+          transform: rotate(4deg);
+        }
+      }
+      @keyframes advance {
+        from {
+          transform: translateX(0px);
+        }
+        to {
+          transform: translateX(568px);
+        }
+      }
+      .controls {
+        height: 80px;
+      }
+      .station {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+      }
+      .station.end {
+        align-items: flex-end;
+      }
+      .station span {
+        font: 22px/27px Georgia;
+      }
+      .track {
+        position: relative;
+        width: 568px;
+        height: 4px;
+        background: #ced6c8;
+      }
+      footer {
+        height: 51px;
+        border-top: 1px solid #afc2b7;
+        color: #496964;
+      }
+      .folio {
+        font-weight: 400;
+        font-size: 11px;
+        letter-spacing: 0.65px;
+      }
+      a {
+        color: var(--rust);
+      }
+      #edition {
+        display: none;
+      }
+      @media print {
+        button {
+          display: none;
+        }
+        #edition {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><strong>Field Atlas</strong><small>Alpine transport &nbsp; / &nbsp; No. 08</small></header>
+      <section>
+        <div>
+          <div class="label">Swiss Alps &nbsp; / &nbsp; Aerial tramway</div>
+          <h1>The lake crossing</h1>
+        </div>
+        <button type="button" aria-pressed="false">Pause ride</button>
+        <small id="edition">Elevation gain &nbsp; 856 m</small>
+      </section>
+      <figure aria-label="A red cable car climbs above a lake between snowy peaks">
+        <svg id="terrain" xmlns="http://www.w3.org/2000/svg" width="876" height="350" viewBox="0 0 876 350">
+          <defs>
+            <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0" stop-color="#80c5c7" />
+              <stop offset="1" stop-color="#f9ebc3" />
+            </linearGradient>
+            <linearGradient id="lake" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0" stop-color="#8fcac2" />
+              <stop offset="1" stop-color="#369291" />
+            </linearGradient>
+            <path id="pine" d="M0 0L-5 15H-2L-8 25H-4L-11 39H-2V46H2V39H11L4 25H8L2 15H5Z" />
+          </defs>
+          <rect width="876" height="350" fill="url(#sky)" />
+          <circle cx="628" cy="78" r="45" fill="#ffe3a0" />
+          <path
+            d="M51 65H146Q135 58 117 58Q100 42 76 60H64ZM294 37H358Q351 32 342 32Q327 25 311 33Z M641 105H776Q753 97 733 99Q703 78 677 100H658Z"
+            fill="#fff4d8"
+          />
+          <path
+            fill="#85adb0"
+            d="M0 203L124 116L183 152L274 66L329 113L383 83L459 156L518 120L609 174L715 96L781 142L876 61V273H0Z"
+          />
+          <path
+            fill="#f7f2da"
+            d="M173 162L274 66L329 113L383 83L445 143L387 109L370 129L362 111L328 140L280 92L266 113L254 109L230 143L217 138ZM665 133L715 96L760 130L721 115L708 126L706 113Z"
+          />
+          <path
+            fill="#547f88"
+            d="M0 133L37 115L123 168L186 150L290 208L362 166L448 219L567 129L638 174L673 154L770 195L876 140V290H0Z"
+          />
+          <path fill="#e2ede1" d="M513 170L567 129L638 174L569 146L548 170L548 158Z" />
+          <path
+            fill="#356d71"
+            d="M0 168L91 218L177 196L301 249L402 217L486 253L544 220L590 218L676 186L748 194L876 138V284H0Z"
+          />
+          <path
+            fill="#1c5656"
+            d="M0 211L91 234L156 236L256 266L346 275L398 268L521 280L618 241L691 236L789 199L876 182V297H0Z"
+          />
+          <path fill="url(#lake)" d="M0 272L304 277L386 274L531 278L655 258L876 263V350H0Z" />
+          <path
+            fill="#e3e2ba"
+            d="M297 286H402L325 288ZM461 301H564L492 303ZM382 319H461L413 321ZM211 304H270L232 306ZM540 285H663L569 287ZM346 332H390L337 334Z"
+          />
+          <path
+            d="M0 249L74 254L185 287L218 305L324 350H0ZM876 193L823 198L724 275L630 302L566 350H876Z"
+            fill="#15514f"
+          />
+          <g fill="#103d3c">
+            <use href="#pine" transform="translate(19 187) scale(2)" />
+            <use href="#pine" transform="translate(55 219) scale(1.5)" />
+            <use href="#pine" transform="translate(102 219) scale(1.8)" />
+            <use href="#pine" transform="translate(153 255)" />
+            <use href="#pine" transform="translate(184 257) scale(1.3)" />
+            <use href="#pine" transform="translate(205 286) scale(.7)" />
+            <use href="#pine" transform="translate(708 260) scale(1.3)" />
+            <use href="#pine" transform="translate(740 220) scale(1.7)" />
+            <use href="#pine" transform="translate(760 229) scale(1.4)" />
+            <use href="#pine" transform="translate(825 163) scale(2.2)" />
+            <use href="#pine" transform="translate(858 138) scale(2.6)" />
+            <path d="M0 253L99 276L173 294L277 350H0ZM876 185L788 257L738 275L630 350H876Z" />
+          </g>
+          <g stroke="#143f3d" fill="none">
+            <path d="M-3 161L879 35M-3 169L879 43" stroke-width="1.6" />
+            <path d="M40 277L51 151L62 277M800 248L817 42L834 242" stroke-width="6" />
+            <path
+              d="M42 267L60 241L45 215L57 192L48 171M804 236L831 204L807 172L825 137L811 111L821 89L816 69"
+              stroke-width="3"
+            />
+            <path d="M29 159L72 153M790 51L845 43" stroke-width="8" />
+          </g>
+        </svg>
+        <div id="car">
+          <svg id="cabin" xmlns="http://www.w3.org/2000/svg" width="76" height="89" viewBox="0 0 76 89">
+            <g stroke="#153a38" stroke-linejoin="round">
+              <path d="M26 6L50 2M38 5L30 22L42 31" fill="none" stroke-width="5" />
+              <path
+                d="M9 33L19 28H57L67 33L72 63L66 81L55 86H21L10 81L4 63Z"
+                fill="#e64b26"
+                stroke-width="2.5"
+              />
+              <path d="M8 60L12 38H64L68 60Z" fill="#133d3b" stroke-width="1.5" />
+              <path
+                d="M18 40L15 56H26L29 40ZM33 40V56H43V40ZM47 40L50 56H62L59 40Z"
+                stroke="none"
+                fill="#c2e5dd"
+              />
+              <path d="M5 65H71" stroke="#f9eabf" stroke-width="3" />
+              <path d="M22 79H54" stroke="#9e3422" stroke-width="3" />
+            </g>
+          </svg>
+        </div>
+      </figure>
+      <div class="controls">
+        <div class="station"><small>Valley</small><span>1,744 m</span></div>
+        <div class="track"><div class="marker"></div></div>
+        <div class="station end"><small>Summit</small><span>2,600 m</span></div>
+      </div>
+      <footer>
+        <span class="folio">Field Atlas &nbsp; · &nbsp; Illustrative route data</span
+        ><a class="folio" href="https://www.openstreetmap.org/">OpenStreetMap</a>
+      </footer>
+    </main>
+    <script>
+      const toggle = document.querySelector("button")
+      function switchRide() {
+        const paused = toggle.getAttribute("aria-pressed") === "true"
+        for (const motion of document.getAnimations()) paused ? motion.play() : motion.pause()
+        toggle.setAttribute("aria-pressed", String(!paused))
+        toggle.textContent = paused ? "Pause ride" : "Resume ride"
+      }
+      toggle.onclick = switchRide
+      document.getElementById("car").onclick = switchRide
+    </script>
+  </body>
+</html>

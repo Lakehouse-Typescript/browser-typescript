@@ -1,3 +1,4 @@
+import { mapped } from "./compositor.js"
 import { bounds } from "./geometry.js"
 import { clips } from "./hit.js"
 import type { Inspection } from "./inspect-types.js"
@@ -54,7 +55,8 @@ export function inspectPaint(
     visibleRect: null,
   }
   function client(box: Box, rect: Rect) {
-    return fixed.has(box.element) ? translate(rect, 0, 0) : translate(rect, -view.x, -view.y)
+    const projected = mapped(box, rect)
+    return fixed.has(box.element) ? translate(projected, 0, 0) : translate(projected, -view.x, -view.y)
   }
   function childClip(box: Box): Clip | null {
     const { element } = box
@@ -102,8 +104,8 @@ export function inspectPaint(
       const dx = paint.fixed ? view.x : 0,
         dy = paint.fixed ? view.y : 0
       fragments.push({
-        rect: translate(box, dx, dy),
-        content: translate(box.content, dx, dy),
+        rect: translate(mapped(box, box), dx, dy),
+        content: translate(mapped(box, box.content), dx, dy),
         clientRect,
         visibleRect,
         order,

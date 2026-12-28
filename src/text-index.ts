@@ -1,5 +1,7 @@
+import { mapped } from "./compositor.js"
+import { hasTextProfile, logicalNeighbor } from "./text-layout.js"
 import { bounds } from "./geometry.js"
-import { measure } from "./paint-text.js"
+import { measure, visualRange } from "./paint-text.js"
 import type { Rect, TextRun } from "./types.js"
 import type { TextMatch } from "./public.js"
 
@@ -10,7 +12,13 @@ function combine(runs: TextRun[], offsets?: number[]) {
     if (previous) {
       const gap = run.x - previous.x - previous.width
       if (run.y >= previous.y + previous.height - 0.001 || run.y + run.height <= previous.y) output += "\n"
-      else if (gap > 1 && !/\s$/.test(previous.text) && !/^\s/.test(run.text)) output += " "
+      else if (
+        gap > 1 &&
+        logicalNeighbor.get(run) !== previous &&
+        !/\s$/.test(previous.text) &&
+        !/^\s/.test(run.text)
+      )
+        output += " "
     }
     offsets?.push(output.length)
     output += run.text
@@ -28,6 +36,7 @@ function incremental(run: TextRun) {
   const size = parseFloat(style["font-size"])
   return (
     text.length >= 128 &&
+    !hasTextProfile(style) &&
     style.direction === "ltr" &&
     !parseFloat(style["letter-spacing"]) &&
     !parseFloat(style["word-spacing"]) &&
@@ -73,8 +82,12 @@ export class TextIndex {
   readonly #offsets: number[] = []
   readonly #output: string
   #ranges?: Map<Element, Range>
+  #last?: { text: string; x: number; y: number; results: TextMatch[] }
 
-  constructor(runs: TextRun[]) {
+  constructor(
+    runs: TextRun[],
+    private readonly sticky = false,
+  ) {
     this.#runs = runs
     this.#output = combine(runs, this.#offsets)
   }
@@ -103,6 +116,9 @@ export class TextIndex {
   }
 
   find(text: string, fixed: Set<Element>, x: number, y: number): TextMatch[] {
+    if (!fixed.size && !this.sticky) x = y = 0
+    if (this.#last?.text === text && this.#last.x === x && this.#last.y === y)
+      return this.#last.results.map((match) => ({ ...match }))
     const expression = text
       .trim()
       .split(/\s+/)
@@ -110,6 +126,8 @@ export class TextIndex {
       .join("\\s+")
     const matches: TextMatch[] = []
     const advance = advances()
+    let selected: TextRun | undefined
+    let visual: ReturnType<typeof visualRange>
     let first = 0
     const runs = this.#runs,
       offsets = this.#offsets
@@ -124,17 +142,25 @@ export class TextIndex {
           offset = offsets[i]
         if (element !== run.element)
           while (!element.contains(run.element) && element.parentElement) element = element.parentElement
-        const left = advance(run, start - offset)
-        const right = advance(run, end - offset)
+        if (selected !== run) {
+          selected = run
+          visual = visualRange(run.text, run.style)
+        }
+        const range = visual?.(start - offset, end - offset)
+        const left = range?.left ?? advance(run, start - offset)
+        const right = range?.right ?? advance(run, end - offset)
         const anchored = fixed.has(run.element)
-        rects.push({
-          x: run.x + left + (anchored ? x : 0),
-          y: run.y + (anchored ? y : 0),
-          width: right - left,
-          height: run.height,
-        })
+        const rect = mapped(run, { x: run.x + left, y: run.y, width: right - left, height: run.height })
+        if (anchored) {
+          rect.x += x
+          rect.y += y
+        }
+        rects.push(rect)
       }
       matches.push({ ...bounds(rects)!, element, text: match[0] })
+    }
+    if (text.length <= 256 && matches.length <= 4096) {
+      this.#last = { text, x, y, results: matches.map((match) => ({ ...match })) }
     }
     return matches
   }

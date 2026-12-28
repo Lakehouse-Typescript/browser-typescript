@@ -1,9 +1,23 @@
+import type { FilterProgram } from "./filters.js"
+import type { Vector } from "./vector.js"
+import type { Matrix } from "./compositor.js"
 import type { Image } from "@napi-rs/canvas"
 import type { Style } from "./style.js"
 
 import type { Rect, Viewport } from "./public.js"
 export type { Rect, Viewport } from "./public.js"
-export interface Box extends Rect {
+export type ImageAsset = Image | Vector
+
+interface Positioned extends Rect {
+  /** Actual line box relative to this fragment, retained for page and column breaks. */
+  line?: { offset: number; height: number }
+  world?: Matrix
+  projected?: Rect
+}
+
+export interface Box extends Positioned {
+  transform?: Matrix
+  inverse?: Matrix | null
   kind: "box"
   element: Element
   style: Style
@@ -16,10 +30,11 @@ export interface Box extends Rect {
   /** Overflow of lines containing atomic inlines, relative to the content origin. */
   lineExtent?: Viewport
   children: (Box | TextRun)[]
-  image?: Image
+  image?: ImageAsset
+  filter?: FilterProgram
 }
 
-export interface TextRun extends Rect {
+export interface TextRun extends Positioned {
   kind: "text"
   element: Element
   style: Style

@@ -1,4 +1,7 @@
-import type { Image } from "@napi-rs/canvas"
+import type { Fragmentation } from "./fragmentation.js"
+import { resolveFilter } from "./filters.js"
+import type { TransformResolver } from "./compositor.js"
+import { copyTextProfile } from "./text-layout.js"
 import { flex } from "./flex.js"
 import {
   auto,
@@ -20,7 +23,7 @@ import type { LayoutTrace } from "./layout-inspect.js"
 import { translation } from "./layout-translate.js"
 import { measure } from "./paint.js"
 import { length, type Style } from "./style.js"
-import type { Box, Rect, Viewport } from "./types.js"
+import type { Box, ImageAsset, Rect, Viewport } from "./types.js"
 
 interface Margins {
   top: number
@@ -70,8 +73,12 @@ function control(el: Element) {
   }
 }
 
-function replaced(el: Element, style: Style, image?: Image): Viewport {
+function replaced(el: Element, style: Style, image?: ImageAsset): Viewport {
   if (image) return { width: image.width, height: image.height }
+  if (el.localName === "canvas") {
+    const { width, height } = el as HTMLCanvasElement
+    return { width, height }
+  }
   const height = lineHeight(style)
   const label = control(el)
   switch (el.localName) {
@@ -115,14 +122,17 @@ export class Layout {
   readonly intrinsicSizes = new WeakMap<Element, Map<string, number>>()
   readonly viewport: Viewport
   readonly styles: Map<Element, Style>
-  readonly images: Map<Element, Image>
+  readonly images: Map<Element, ImageAsset>
   #count = 0
 
   constructor(
     viewport: Viewport,
     styles: Map<Element, Style>,
-    images: Map<Element, Image>,
+    images: Map<Element, ImageAsset>,
     readonly trace?: LayoutTrace,
+    readonly transformFor?: TransformResolver,
+    readonly fragmentation?: Fragmentation,
+    readonly filters = false,
   ) {
     this.viewport = viewport
     this.styles = styles
@@ -147,15 +157,23 @@ export class Layout {
       const height = parent?.definiteHeight === false ? NaN : (parent?.content.height ?? frame.height)
       move(box, len("left", width, -len("right", width)), len("top", height, -len("bottom", height)))
     }
-    if (s.translate || s.transform) {
+    if (this.transformFor) {
+      const m = this.transformFor(box, frame)
+      if (m) {
+        box.transform = m
+        if (m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1) box.translation = { x: m.e, y: m.f }
+      }
+    } else if (s.translate || s.transform) {
       const offset = translation(box, frame)
       if (offset) {
         box.translation = offset
         move(box, offset.x, offset.y)
       }
     }
+    if (this.filters && s.filter && s.filter !== "none") box.filter = resolveFilter(s, frame)
+    const establishesBlock = box.transform || box.translation || (box.filter && parent)
     let containing = ancestor
-    if (box.translation || (s.position && s.position !== "static")) {
+    if (establishesBlock || (s.position && s.position !== "static")) {
       const l = len("border-left-width", box.width),
         t = len("border-top-width", box.width)
       containing = {
@@ -164,7 +182,7 @@ export class Layout {
         width: box.width - l - len("border-right-width", box.width),
         height: box.height - t - len("border-bottom-width", box.width),
       }
-      if (box.translation) fixedBlock = containing
+      if (establishesBlock) fixedBlock = containing
     }
     for (const pending of this.pending.get(box) ?? []) {
       const { element } = pending
@@ -178,7 +196,9 @@ export class Layout {
       const e = edges(style, cb.width, frame)
       const w = auto(style.width) && Number.isFinite(l + r) ? cb.width - l - r - e.ml - e.mr : undefined
       const h = auto(style.height) && Number.isFinite(t + b) ? cb.height - t - b - e.mt - e.mb : undefined
-      const child = this.box(element, cb, w, h, true)
+      // Insets reduce room for wrapping, while percentages still resolve against the full containing block.
+      const room = cb.width - (Number.isFinite(l) ? l : 0) - (Number.isFinite(r) ? r : 0)
+      const child = this.box(element, cb, w, h, room)
       if (style.position === "fixed" && fixedBlock) child.fixedToAncestor = true
       const x = Number.isFinite(l)
         ? cb.x + l + e.ml
@@ -240,7 +260,10 @@ export class Layout {
           // The parent width depends on this contribution. Resolve cyclic
           // margin percentages against zero, preserving fixed terms in calc().
           const edge = edges(style, 0, this.viewport)
-          const natural = this.intrinsic(element, available, minimum) + edge.ml + edge.mr
+          // A sized icon contributes its CSS width to an ancestor's minimum,
+          // even when the source bitmap is wider. Keep cyclic percentages intrinsic.
+          const fixedMedia = minimum && isReplaced(element) && !style.width?.includes("%")
+          const natural = this.intrinsic(element, available, minimum && !fixedMedia) + edge.ml + edge.mr
           if (row || inline(style)) run += natural
           else {
             width = Math.max(width, run, natural)
@@ -263,7 +286,7 @@ export class Layout {
     parent: Viewport,
     width?: number,
     height?: number,
-    shrink = false,
+    shrinkWidth?: number,
     item = false,
   ): Box {
     if (++this.#count > 150000) throw new RangeError("Document exceeds the layout budget")
@@ -273,14 +296,16 @@ export class Layout {
     const vertical = sizing(s, "height", e.vertical, parent.height, this.viewport)
     const image = this.images.get(element)
     const natural = isReplaced(element) ? replaced(element, s, image) : undefined
-    const aspect = ratio(s) || (natural?.height && image ? natural.width / natural.height : 0)
+    const aspect =
+      ratio(s) ||
+      (natural?.height && (image || element.localName === "canvas") ? natural.width / natural.height : 0)
     let w = width ?? horizontal.preferred,
       h = height ?? vertical.preferred
     const trace = this.trace?.target === element ? this.trace : undefined
     const allocation = item ? "allocated" : "insets"
     let widthSource: SizeTrace["source"] = width === undefined ? "specified" : allocation
     let heightSource: SizeTrace["source"] = height === undefined ? "specified" : allocation
-    const available = parent.width - e.ml - e.mr
+    const available = (shrinkWidth ?? parent.width) - e.ml - e.mr
     if (!Number.isFinite(w)) {
       if (aspect > 0 && Number.isFinite(h)) {
         widthSource = "aspect-ratio"
@@ -288,12 +313,18 @@ export class Layout {
       } else if (natural) {
         widthSource = "intrinsic"
         w = natural.width + e.horizontal
-      } else if (shrink || s.width === "fit-content" || s.display === "table") {
-        widthSource = "shrink-to-fit"
-        w = Math.min(available, this.intrinsic(element, parent.width))
       } else if (s.width === "min-content" || s.width === "max-content") {
         widthSource = s.width
         w = this.intrinsic(element, parent.width, s.width === "min-content")
+      } else if (shrinkWidth !== undefined || s.width === "fit-content" || s.display === "table") {
+        widthSource = "shrink-to-fit"
+        const preferred = this.intrinsic(element, parent.width)
+        // An unbreakable label may be wider than its anchor. Only measure the
+        // min-content contribution when the preferred width actually overflows.
+        w =
+          preferred <= available
+            ? preferred
+            : Math.min(preferred, Math.max(available, this.intrinsic(element, parent.width, true)))
       } else {
         widthSource = "available"
         w = available
@@ -341,6 +372,7 @@ export class Layout {
           (element.localName === "input" || element.localName === "textarea") &&
           !(element as HTMLInputElement).value
         const style = empty && element.hasAttribute("placeholder") ? { ...s, color: "#757575" } : s
+        if (style !== s) copyTextProfile(s, style)
         const height = lineHeight(style)
         const lines = text.split("\n")
         for (const [index, value] of lines.entries()) {
@@ -404,6 +436,7 @@ export class Layout {
             "pointer-events",
           ])
             textStyle[key] = s[key]
+          copyTextProfile(s, textStyle)
           this.styles.set(wrapper, textStyle)
           anonymous.add(wrapper)
           normalized.push(wrapper)
@@ -433,7 +466,7 @@ export class Layout {
       }
       items.sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0))
       const layout = (el: Element, w?: number, h?: number, area: Viewport = content) =>
-        this.box(el, area, w, h, false, true)
+        this.box(el, area, w, h, undefined, true)
       if (s.display.includes("grid")) used = grid(box, items, this.viewport, layout, this.trace)
       else if (items.length) used = flex(box, items, this.viewport, layout, this.trace)
       if (anonymous.size)
@@ -445,7 +478,14 @@ export class Layout {
         })
     } else if (s.display === "table" && element.localName === "table") used = this.table(box)
     else {
-      used = this.flow(box, children, e, margins, item, absolute)
+      used =
+        this.fragmentation?.columns(
+          box,
+          children,
+          this.viewport,
+          (nodes) => this.flow(box, nodes, e, margins, true, absolute),
+          this.styles,
+        ) ?? this.flow(box, children, e, margins, item, absolute)
       if (s.display === "list-item") this.marker(box)
     }
     if (!Number.isFinite(h)) {
@@ -497,8 +537,9 @@ export class Layout {
         start,
         this.viewport,
         this.styles,
-        (el) => this.box(el, c, undefined, undefined, true),
+        (el) => this.box(el, c, undefined, undefined, c.width),
         absolute,
+        !!this.fragmentation,
       )
       if (h || group.some((n) => n.nodeType === 1 && n.nodeName === "BR")) {
         y = start + h
@@ -635,7 +676,7 @@ export class Layout {
     const caption = (element as HTMLTableElement).caption
     const label =
       caption && this.styles.get(caption)?.display !== "none"
-        ? this.box(caption, c, c.width, undefined, false, true)
+        ? this.box(caption, c, c.width, undefined, undefined, true)
         : null
     const below = label && (label.style["caption-side"] ?? box.style["caption-side"]) === "bottom"
     if (label && !below) {
@@ -653,7 +694,7 @@ export class Layout {
         const width =
           widths.slice(col, col + cell.colSpan).reduce((a, b) => a + b, 0) + gapX * (cell.colSpan - 1)
         col += cell.colSpan
-        const child = this.box(cell, c, width, undefined, false, true)
+        const child = this.box(cell, c, width, undefined, undefined, true)
         place(child, x, y)
         x += child.width + gapX
         h = Math.max(h, child.height)

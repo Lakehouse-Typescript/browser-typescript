@@ -1,3 +1,4 @@
+import { visualBox } from "./compositor.js"
 import { insideFrame } from "./paint-box.js"
 import { paintOrder } from "./paint.js"
 import type { Box, Rect, TextRun, Viewport } from "./types.js"
@@ -26,15 +27,19 @@ function includes(area: Extent, x: number, y: number) {
 // replaced on reflow and the index never retains a discarded document.
 const groupSize = 32
 const groups = new WeakMap<Box, Extent[]>()
+export function invalidateHitIndex(box: Box) {
+  groups.delete(box)
+}
 function index(box: Box, children: readonly (Box | TextRun)[]) {
   const cached = groups.get(box)
   if (cached) return cached
   const ranges: Extent[] = []
   function extend(area: Extent, node: Box | TextRun) {
-    area.left = Math.min(area.left, node.x)
-    area.top = Math.min(area.top, node.y)
-    area.right = Math.max(area.right, node.x + node.width)
-    area.bottom = Math.max(area.bottom, node.y + node.height)
+    const rect = visualBox(node)
+    area.left = Math.min(area.left, rect.x)
+    area.top = Math.min(area.top, rect.y)
+    area.right = Math.max(area.right, rect.x + rect.width)
+    area.bottom = Math.max(area.bottom, rect.y + rect.height)
     if (node.kind === "box") for (const child of node.children) extend(area, child)
   }
   for (let i = 0; i < children.length; i += groupSize) {
@@ -60,8 +65,10 @@ export function hitTest(
   function visit(box: Box): Element | null {
     if (box.style.display === "none") return null
     const anchored = fixed.has(box.element)
-    const px = anchored ? x : docX,
+    if (box.inverse === null) return null
+    let px = anchored ? x : docX,
       py = anchored ? y : docY
+    if (box.inverse) ({ x: px, y: py } = box.inverse.mapPoint(px, py))
     const outsideX = px < box.x || px >= box.x + box.width
     const outsideY = py < box.y || py >= box.y + box.height
     const clipX = clips(box, "x"),

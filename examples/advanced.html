@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>The turning tide · Field Atlas</title>
+    <style>
+      @font-face {
+        font-family: Atlas;
+        font-weight: 700;
+        src: url("./space-grotesk-latin-700-normal.woff") format("woff");
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      body {
+        background: #faf6ea;
+        color: #113942;
+        font: 16px/22px Arial;
+      }
+      .sheet {
+        width: 960px;
+        height: 880px;
+        padding: 32px 48px 0;
+        margin: auto;
+        position: relative;
+      }
+      header,
+      footer,
+      .title,
+      .caption,
+      .labels,
+      .readings {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      header {
+        border-bottom: 2px solid #123941;
+        height: 46px;
+        padding-bottom: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font:
+          700 22px/26px Atlas,
+          Arial;
+        letter-spacing: 0.9px;
+      }
+      .meta,
+      footer,
+      .caption,
+      .labels,
+      .small {
+        font: bold 12px/18px Arial;
+        letter-spacing: 1.65px;
+      }
+      .title {
+        height: 132px;
+      }
+      h1,
+      h2 {
+        font:
+          700 78px/92px Atlas,
+          Arial;
+        letter-spacing: -4px;
+      }
+      h2 {
+        font-size: 70px;
+      }
+      .location {
+        text-align: right;
+        line-height: 24px;
+      }
+      .location b,
+      .accent {
+        color: #bb432c;
+      }
+      svg {
+        display: block;
+      }
+      figure {
+        position: relative;
+        margin: 0;
+      }
+      .seal {
+        position: absolute;
+        right: 26px;
+        top: 24px;
+        filter: drop-shadow(2px 4px 2px rgba(71, 39, 26, 0.25));
+      }
+      .caption {
+        height: 44px;
+        color: #43656a;
+        font-size: 11px;
+      }
+      .story {
+        margin-top: 17px;
+        column-count: 2;
+        column-gap: 52px;
+        column-rule: 1px solid #94aaa5;
+        font:
+          20px/28px Georgia,
+          serif;
+        orphans: 3;
+        widows: 3;
+      }
+      .story b {
+        font:
+          700 18px/28px Atlas,
+          Arial;
+        color: #b7442d;
+      }
+      footer {
+        position: absolute;
+        bottom: 26px;
+        left: 48px;
+        right: 48px;
+        border-top: 1px solid #819694;
+        padding-top: 14px;
+      }
+      a {
+        color: #143942;
+        text-decoration: none;
+      }
+      #chart {
+        break-before: page;
+      }
+      #chart .title {
+        height: 136px;
+      }
+      .plot {
+        background: #113942;
+        color: #faf6ea;
+        padding: 24px 32px 18px;
+      }
+      .labels {
+        margin-top: 6px;
+        color: #d8ebe0;
+        letter-spacing: 1px;
+      }
+      .readings {
+        margin: 28px 0 24px;
+        padding-bottom: 26px;
+        border-bottom: 1px solid #819694;
+        break-inside: avoid;
+      }
+      .value {
+        font:
+          700 36px/44px Atlas,
+          Arial;
+        letter-spacing: -1px;
+        margin-top: 4px;
+      }
+      .value span {
+        font:
+          18px/25px Georgia,
+          serif;
+        color: #487377;
+        letter-spacing: 0;
+      }
+      @media print {
+        .sheet {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="sheet" id="coast">
+      <header>
+        <div class="brand">
+          <svg width="36" height="28" viewBox="0 0 36 28" aria-hidden="true">
+            <circle cx="18" cy="10" r="9" fill="#ed633f" />
+            <path d="M0 15Q5 12 10 15T20 15T30 15T40 15V28H0Z" fill="#faf6ea" />
+            <path
+              d="M0 16Q5 13 10 16T20 16T30 16T40 16M0 22Q5 19 10 22T20 22T30 22T40 22"
+              fill="none"
+              stroke="#123941"
+              stroke-width="2.5"
+            />
+          </svg>
+          FIELD ATLAS
+        </div>
+        <div class="meta">COASTAL JOURNAL&ensp; /&ensp; VOL. 03</div>
+      </header>
+      <div class="title">
+        <h1>The turning tide</h1>
+        <div class="location meta"><b>FINISTÈRE, FRANCE</b><br />48° 03′ N&ensp; 04° 44′ W</div>
+      </div>
+      <figure>
+        <svg
+          id="landscape"
+          width="864"
+          height="350"
+          viewBox="0 0 864 350"
+          role="img"
+          aria-label="A vermilion sun sinks behind a sailboat and a striped lighthouse on the Atlantic coast."
+        >
+          <defs>
+            <linearGradient id="dusk" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0" stop-color="#eaa797" />
+              <stop offset=".6" stop-color="#ffd59d" />
+              <stop offset="1" stop-color="#fff0bb" />
+            </linearGradient>
+            <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0" stop-color="#80c2b5" />
+              <stop offset="1" stop-color="#176475" />
+            </linearGradient>
+            <path id="gull" d="M0 0Q9 -4 16 4Q19 -4 31 -6Q20 -1 17 8Q9 1 0 0Z" />
+          </defs>
+          <rect width="864" height="231" fill="url(#dusk)" />
+          <circle cx="303" cy="143" r="87" fill="#ed5c38" />
+          <path
+            fill="#ffe2b0"
+            d="M0 71H88L141 75H0ZM63 83H176L221 86H106ZM409 109H525L488 112H383ZM0 128L178 130L112 133H0ZM238 155H351L308 157H226ZM343 162H461L423 165H332ZM540 61H648L603 64H518Z"
+          />
+          <path
+            fill="#d67c58"
+            d="M0 139L32 142L81 155L96 153L167 183L210 191L230 205H0ZM864 116L807 131L781 143L716 150L683 165L606 183L565 198H864Z"
+          />
+          <path
+            fill="#7c837b"
+            d="M0 156L48 165L75 177L97 178L134 188L144 197L174 201L186 208H0ZM864 126L730 167L705 169L666 179L605 183L585 190L504 197L465 205H864Z"
+          />
+          <path
+            fill="#446f70"
+            d="M0 175L20 179L54 190L88 193L95 201L128 204L138 212H0ZM864 177L660 177L590 193L559 195L525 203L490 209H864Z"
+          />
+          <rect y="204" width="864" height="146" fill="url(#water)" />
+          <path
+            fill="#ffe7af"
+            d="M197 204H407L376 208H240ZM214 212H387L323 216H244ZM245 221H367L332 224H272ZM203 228H328L278 231H229ZM301 234H397L338 238H307ZM248 242H357L276 246H238ZM209 252H322L285 256H241ZM276 261H379L337 266H289ZM241 273H334L282 276H220ZM290 284H400L316 288H269ZM215 299H349L261 302ZM310 311H374L297 314ZM223 324H321L246 327Z"
+          />
+          <path
+            fill="#cce7ca"
+            d="M0 212H119L62 215H0ZM89 222H212L109 225ZM47 237H170L124 241ZM406 218H499L460 221ZM438 237H587L521 240ZM365 252H488L445 255ZM52 259H222L136 262ZM139 279H202L133 282ZM352 271H549L411 275ZM388 298H499L467 301ZM26 313H211L137 317ZM328 336H573L384 340Z"
+          />
+          <g fill="#163e47">
+            <use href="#gull" transform="translate(470 68) scale(1.2)" />
+            <use href="#gull" transform="translate(515 87) scale(.77)" />
+            <use href="#gull" transform="translate(424 98) scale(.65)" />
+            <use href="#gull" transform="translate(91 42) scale(.82)" />
+            <path d="M148 243H204L191 250H160ZM178 186H180V244H178Z" />
+          </g>
+          <path d="M175 191L175 239H145Z" fill="#fff5d8" />
+          <path d="M183 204L200 239H183Z" fill="#ea5c39" />
+          <path d="M144 254L206 253L176 257Z" fill="#226067" />
+          <path d="M643 191L653 79H681L693 191Z" fill="#fff5da" />
+          <path d="M651 99H684L686 121H649ZM647 145H688L690 166H645Z" fill="#d94d31" />
+          <path d="M669 81H681L693 191H676Z" fill="#143f48" opacity=".2" />
+          <path
+            d="M650 76V56H684V76ZM646 55L666 42L688 55V58H646ZM665 35H668V46H665ZM645 76H689V81H645ZM663 129H670V138H663ZM663 91V84H669V91ZM661 191V174H672V191Z"
+            fill="#153e45"
+          />
+          <path fill="#ffe7a6" d="M654 60H661V73H654ZM664 60H671V73H664ZM674 60H680V73H674Z" />
+          <path fill="none" stroke="#173943" stroke-width="2" d="M642 77V69H691V77M646 69V77M687 69V77" />
+          <path fill="#f5d9aa" d="M709 176V151L728 139L750 153V184ZM753 153H783V179H753Z" />
+          <path
+            d="M702 153L728 135L752 153H744L728 142L710 153ZM741 143H780L791 155H750ZM763 134H771V147H763Z"
+            fill="#c44c32"
+          />
+          <path d="M723 175V158H731V175ZM758 168V159H765V168ZM773 168V159H780V168Z" fill="#153b43" />
+          <path
+            fill="#ae653b"
+            d="M864 140L806 161L788 169L697 174L681 187L639 182L608 197L565 205L530 225L864 265Z"
+          />
+          <path
+            fill="#245760"
+            d="M864 145L823 168L799 172L757 170L681 196L638 189L620 199L581 209L558 218L530 222L499 246L864 280Z"
+          />
+          <path
+            fill="#113d48"
+            d="M864 161L800 195L758 191L716 202L682 231L658 219L619 224L570 247L540 244L515 256L478 264L445 282L638 294L864 308Z"
+          />
+          <path
+            fill="#3c7774"
+            d="M608 205L574 227L539 235L574 214ZM691 198L662 207L624 211L643 200ZM797 186L732 214L762 193ZM639 224L569 261L586 244ZM724 227L686 254L628 269L687 239Z"
+          />
+          <path
+            fill="#d3e6c8"
+            d="M492 246L553 242L517 247L558 249L471 252ZM421 278L529 271L495 277L557 279L493 283L464 282L477 287L386 286L457 282ZM379 315L580 304L527 313L647 310L588 323L451 327L483 320Z"
+          />
+          <path
+            fill="#102f39"
+            d="M864 204L849 215L797 225L743 261L690 268L668 286L619 292L575 324L526 329L473 350H864ZM0 274L49 280L77 303L122 308L139 324L156 322L215 350H0Z"
+          />
+          <path
+            fill="#23505a"
+            d="M0 287L67 310L47 289ZM68 323L126 331L116 316ZM829 228L800 235L731 287L774 267ZM738 273L696 279L651 318L691 303Z"
+          />
+        </svg>
+        <svg class="seal" width="72" height="72" viewBox="0 0 72 72" aria-label="Compass rose pointing north">
+          <circle cx="36" cy="36" r="35" fill="#fff4d8" />
+          <circle cx="36" cy="36" r="30" fill="none" stroke="#123941" />
+          <path d="M36 10L41 31L62 36L41 41L36 62L31 41L10 36L31 31Z" fill="#123941" />
+          <path d="M36 10L41 31L36 36L31 31Z" fill="#e85231" />
+          <circle cx="36" cy="36" r="3" fill="#fff4d8" />
+        </svg>
+        <figcaption class="caption">
+          <span>FIG. 01&ensp; /&ensp; THE WESTERN HEADLAND</span><span>19:18&ensp; ·&ensp; EBB TIDE</span>
+        </figcaption>
+      </figure>
+      <div class="story">
+        <p>
+          <b>At the foot of the steps,</b> a line of shells marks the afternoon high tide. Three wet steps
+          have emerged since then. Each wave lifts a strand of kelp, lays it flat against the stone and lets
+          it fall again. Across the sound, the keeper’s white walls catch the last of the sun. In my notebook
+          I trace the edge of the water and write the hour beside it. When I look up, another step has
+          appeared.
+        </p>
+      </div>
+      <footer><span>FIELD ATLAS&ensp; /&ensp; 01</span><a href="#chart">TIDE NOTES&ensp; →</a></footer>
+    </section>
+    <section class="sheet" id="chart">
+      <header>
+        <div class="brand">
+          <svg width="36" height="28" viewBox="0 0 36 28" aria-hidden="true">
+            <circle cx="18" cy="10" r="9" fill="#ed633f" />
+            <path d="M0 15Q5 12 10 15T20 15T30 15T40 15V28H0Z" fill="#faf6ea" />
+            <path
+              d="M0 16Q5 13 10 16T20 16T30 16T40 16M0 22Q5 19 10 22T20 22T30 22T40 22"
+              fill="none"
+              stroke="#123941"
+              stroke-width="2.5"
+            />
+          </svg>
+          FIELD ATLAS
+        </div>
+        <div class="meta">COASTAL JOURNAL&ensp; /&ensp; VOL. 03</div>
+      </header>
+      <div class="title">
+        <h2>Reading the water</h2>
+        <div class="meta location"><b>FIELD SKETCH</b><br />ONE DAY&ensp; /&ensp; 24 HOURS</div>
+      </div>
+      <div class="plot">
+        <div class="meta">WATER LEVEL&ensp; /&ensp; METRES ABOVE THE LOW MARK</div>
+        <svg
+          width="800"
+          height="200"
+          viewBox="0 0 800 200"
+          role="img"
+          aria-label="A sketch of two rising and falling tides over one day."
+        >
+          <path
+            stroke="#47676c"
+            d="M2 40H798M2 100H798M2 160H798M2 26V182M201 26V182M400 26V182M599 26V182M798 26V182"
+            fill="none"
+          />
+          <path
+            fill="#376970"
+            d="M2 125C52 68 66 40 104 40S170 70 199 100S260 160 304 160S366 136 405 100S465 40 512 40S576 68 607 100S670 160 720 160Q763 160 798 120V181H2Z"
+          />
+          <path
+            fill="none"
+            stroke="#a5e2cf"
+            stroke-width="4"
+            d="M2 125C52 68 66 40 104 40S170 70 199 100S260 160 304 160S366 136 405 100S465 40 512 40S576 68 607 100S670 160 720 160Q763 160 798 120"
+          />
+          <g fill="#ff805b" stroke="#fff5d8" stroke-width="3">
+            <circle cx="104" cy="40" r="7" />
+            <circle cx="304" cy="160" r="7" />
+            <circle cx="512" cy="40" r="7" />
+            <circle cx="720" cy="160" r="7" />
+          </g>
+        </svg>
+        <div class="labels">
+          <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+        </div>
+      </div>
+      <div class="readings">
+        <div>
+          <div class="small accent">HIGH&ensp; /&ensp; 03:05</div>
+          <div class="value">4.2 <span>m</span></div>
+        </div>
+        <div>
+          <div class="small">LOW&ensp; /&ensp; 09:08</div>
+          <div class="value">0.0 <span>m</span></div>
+        </div>
+        <div>
+          <div class="small accent">HIGH&ensp; /&ensp; 15:22</div>
+          <div class="value">4.2 <span>m</span></div>
+        </div>
+        <div>
+          <div class="small">LOW&ensp; /&ensp; 21:36</div>
+          <div class="value">0.0 <span>m</span></div>
+        </div>
+      </div>
+      <div class="story">
+        <p>
+          <b>Four pencil marks</b> are enough to start a tide sketch. I put the hour along the bottom of the
+          page and measure the water against the same stone at each visit. At low water a ledge appears, its
+          pools full of tiny shrimp. Six hours later I can lean over the rail and watch them swim across the
+          flooded ledge. A gull waits on the last dry rock.
+        </p>
+      </div>
+      <footer><a href="#coast">←&ensp; THE TURNING TIDE</a><span>FIELD ATLAS&ensp; /&ensp; 02</span></footer>
+    </section>
+  </body>
+</html>

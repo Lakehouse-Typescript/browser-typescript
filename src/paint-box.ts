@@ -1,11 +1,15 @@
-import type { SkiaContext } from "./skia.js"
+import { Vector } from "./vector.js"
+import { columnRules } from "./fragmentation.js"
+import { canvasPixels } from "./dom-canvas.js"
+import { PDFContext } from "./pdf-context.js"
+import { SkiaContext } from "./skia.js"
 import type { SKRSContext2D } from "@napi-rs/canvas"
 import { list } from "postcss"
 import { length, type Style } from "./style.js"
 import { background, color, shadows } from "./paint-style.js"
 import type { Box, Rect, Viewport } from "./types.js"
 
-type Context = SKRSContext2D | SkiaContext
+type Context = SKRSContext2D | SkiaContext | PDFContext
 const sides = ["top", "right", "bottom", "left"]
 const corners = ["top-left", "top-right", "bottom-right", "bottom-left"]
 interface Frame extends Rect {
@@ -170,6 +174,26 @@ function border(ctx: Context, style: Style, outer: Frame, inner: Frame, widths: 
   ctx.restore()
 }
 
+// A one-axis overflow clip and an even-odd shadow need an outside rectangle
+// in local coordinates, even after the viewport has rotated or flipped.
+function localViewport(ctx: Context) {
+  const { a, b, c, d, e, f } = ctx.getTransform()
+  const { width, height } = ctx.canvas
+  const det = a * d - b * c
+  const x = (c * f - d * e) / det,
+    y = (b * e - a * f) / det
+  const ux = (d * width) / det,
+    uy = (-b * width) / det
+  const vx = (-c * height) / det,
+    vy = (a * height) / det
+  return {
+    x: x + Math.min(0, ux) + Math.min(0, vx),
+    y: y + Math.min(0, uy) + Math.min(0, vy),
+    width: Math.abs(ux) + Math.abs(vx),
+    height: Math.abs(uy) + Math.abs(vy),
+  }
+}
+
 function drawShadows(ctx: Context, box: Frame, values: ReturnType<typeof shadows>, scale: number) {
   for (const shadow of values) {
     ctx.save()
@@ -178,9 +202,8 @@ function drawShadows(ctx: Context, box: Frame, values: ReturnType<typeof shadows
     shifted.x += shadow.x
     shifted.y += shadow.y
     // Clip away the source shape so a transparent background stays transparent.
-    const { e, f } = ctx.getTransform()
-    const outside = () =>
-      ctx.rect(-e / scale, -f / scale, ctx.canvas.width / scale, ctx.canvas.height / scale)
+    const view = localViewport(ctx)
+    const outside = () => ctx.rect(view.x, view.y, view.width, view.height)
     ctx.beginPath()
     if (!shadow.inset) outside()
     trace(ctx, box)
@@ -195,8 +218,15 @@ function drawShadows(ctx: Context, box: Frame, values: ReturnType<typeof shadows
   }
 }
 
-function drawImage(ctx: Context, box: Box, content: Frame, viewport: Viewport) {
-  const { image, style } = box
+function drawImage(
+  ctx: Context,
+  box: Box,
+  content: Frame,
+  viewport: Viewport,
+  image: Box["image"] | ReturnType<typeof canvasPixels>,
+  scale: number,
+) {
+  const { style } = box
   if (!image || !image.width || !image.height || !content.width || !content.height) return
   const { x, y, width, height } = content
   const sx = width / image.width,
@@ -226,7 +256,21 @@ function drawImage(ctx: Context, box: Box, content: Frame, viewport: Viewport) {
   ctx.save()
   clip(ctx, content)
   ctx.imageSmoothingEnabled = !/^(pixelated|crisp-edges)$/.test(style["image-rendering"])
-  ctx.drawImage(image, x + position(px, width - w), y + position(py, height - h), w, h)
+  const left = x + position(px, width - w),
+    top = y + position(py, height - h)
+  if (image instanceof Vector) {
+    if (ctx instanceof PDFContext || ctx instanceof SkiaContext)
+      ctx.drawPicture(image.picture(w, h), left, top)
+    else {
+      const matrix = box.world
+      const sx = matrix ? Math.hypot(matrix.a, matrix.b) : 1,
+        sy = matrix ? Math.hypot(matrix.c, matrix.d) : 1
+      // Apply nonuniform CSS scaling after SVG viewBox fitting.
+      const density = scale * Math.max(sx, sy)
+      const raster = image.raster(w * density, h * density)
+      ctx.drawImage(raster, left, top, w, h)
+    }
+  } else ctx.drawImage(image, left, top, w, h)
   ctx.restore()
 }
 
@@ -277,6 +321,50 @@ function drawControl(ctx: Context, box: Box) {
   }
 }
 
+function drawColumnRules(
+  ctx: Context,
+  box: Box,
+  rules: NonNullable<ReturnType<typeof columnRules>>,
+  viewport: Viewport,
+) {
+  const { style, content } = box
+  const pattern = style["column-rule-style"]
+  if (!pattern || pattern === "none" || pattern === "hidden") return
+  const value = style["column-rule-width"] ?? "medium"
+  const width =
+    value === "thin"
+      ? 1
+      : value === "medium"
+        ? 3
+        : value === "thick"
+          ? 5
+          : length(value, content.width, style, viewport)
+  if (width <= 0) return
+  ctx.save()
+  const ink = color(style["column-rule-color"], style)
+  ctx.fillStyle = ink
+  ctx.strokeStyle = ink
+  ctx.lineWidth = width
+  if (pattern === "dotted") {
+    ctx.lineCap = "round"
+    ctx.setLineDash([0, 2 * width])
+  } else if (pattern === "dashed") ctx.setLineDash([3 * width, 2 * width])
+  for (const rule of rules) {
+    const x = content.x + rule.x,
+      y = content.y + rule.y
+    if (pattern === "dashed" || pattern === "dotted") {
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x, y + rule.height)
+      ctx.stroke()
+    } else if (pattern === "double" && width >= 3) {
+      ctx.fillRect(x - width / 2, y, width / 3, rule.height)
+      ctx.fillRect(x + width / 6, y, width / 3, rule.height)
+    } else ctx.fillRect(x - width / 2, y, width, rule.height)
+  }
+  ctx.restore()
+}
+
 export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: number, propagated: boolean) {
   const { style, content } = box
   const control = /^(input|textarea|select)$/.test(box.element.localName)
@@ -292,7 +380,9 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
     const width = style[`border-${side}-width`]
     return width && width !== "0px" && width !== "0"
   })
-  if (!control && !box.image && !clipX && !clipY && !hasBackground && !shadow && !hasBorders) return
+  const image = box.element.localName === "canvas" ? canvasPixels(box.element) : box.image
+  const rules = style["column-rule-style"] ? columnRules(box) : undefined
+  if (!rules && !control && !image && !clipX && !clipY && !hasBackground && !shadow && !hasBorders) return
   const outer = frame(box, viewport, scale)
   const widths = hasBorders
     ? sides.map((side) => length(style[`border-${side}-width`], box.width, style, viewport))
@@ -300,7 +390,7 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
   const padding = hasBorders ? inset(outer, widths) : outer
   if (style.visibility !== "hidden" && style.visibility !== "collapse" && box.width > 0 && box.height > 0) {
     const inner =
-      box.image || style["background-clip"] === "content-box"
+      image || style["background-clip"] === "content-box"
         ? inset(outer, [
             content.y - box.y,
             box.x + box.width - content.x - content.width,
@@ -336,7 +426,8 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
         scale,
       )
     if (hasBorders) border(ctx, style, outer, padding, widths)
-    if (box.image) drawImage(ctx, box, inner, viewport)
+    if (rules) drawColumnRules(ctx, box, rules, viewport)
+    if (image) drawImage(ctx, box, inner, viewport, image, scale)
     if (control) {
       ctx.save()
       drawControl(ctx, box)
@@ -353,13 +444,13 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
   }
   if (clipX && clipY) clip(ctx, padding)
   else if (clipX || clipY) {
-    const { e, f } = ctx.getTransform()
+    const view = localViewport(ctx)
     ctx.beginPath()
     ctx.rect(
-      clipX ? padding.x : -e / scale,
-      clipY ? padding.y : -f / scale,
-      clipX ? padding.width : ctx.canvas.width / scale,
-      clipY ? padding.height : ctx.canvas.height / scale,
+      clipX ? padding.x : view.x,
+      clipY ? padding.y : view.y,
+      clipX ? padding.width : view.width,
+      clipY ? padding.height : view.height,
     )
     ctx.clip()
   }

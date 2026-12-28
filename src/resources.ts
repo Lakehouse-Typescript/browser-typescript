@@ -1,9 +1,12 @@
+import { loadDocumentFonts, requireFontLoading, type LoadedFonts } from "./font-loading.js"
+import { Vector, requireSVG } from "./vector.js"
 import { constants } from "node:fs"
 import { open, realpath } from "node:fs/promises"
 import { extname, isAbsolute, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CookieJar } from "jsdom"
-import { type Image, loadImage } from "@napi-rs/canvas"
+import { loadImage } from "@napi-rs/canvas"
+import type { ImageAsset } from "./types.js"
 import { classicScript, type ScriptSource } from "./script-options.js"
 import { cssImports, type Sheet, type SheetSourceMap } from "./resource-css.js"
 import { prepareImage } from "./resource-image.js"
@@ -26,14 +29,19 @@ interface Resource {
 }
 
 interface Assets {
+  fonts?: LoadedFonts
   sheetSources?: Map<Element, SheetSourceMap>
   sheets: Map<Element, string>
-  images: Map<Element, Image>
+  images: Map<Element, ImageAsset>
   errors: AssetError[]
 }
 
 const fileTypes: Record<string, string> = {
   ".css": "text/css",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
   ".js": "text/javascript",
   ".txt": "text/plain",
   ".svg": "image/svg+xml",
@@ -143,7 +151,12 @@ export class Resources {
   readonly jar = new CookieJar()
   readonly #options: ResourceOptions
 
-  constructor(options: ResourceOptions = {}) {
+  constructor(
+    options: ResourceOptions = {},
+    readonly svg = false,
+  ) {
+    if (svg) requireSVG()
+    if (options.fontLoading) requireFontLoading()
     const { timeout, maxBytes, maxAssets, maxAssetBytes, subresources, fileRoot } = options
     for (const [name, value] of Object.entries({ timeout, maxBytes, maxAssets, maxAssetBytes })) {
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > 0x7fffffff)) {
@@ -257,7 +270,7 @@ export class Resources {
     const sources = new Map<Element, Sheet>()
     const sheetSources = new Map<Element, SheetSourceMap>()
     const cache = new Map<string, Sheet>()
-    const images = new Map<Element, Image>()
+    const images = new Map<Element, ImageAsset>()
     const errors: AssetError[] = []
     const selector = "link[href], img[src], svg" + (scripts ? ", script[src]" : "")
     for (const element of document.querySelectorAll(selector)) {
@@ -352,8 +365,16 @@ export class Resources {
             throw new RangeError("Image exceeds pixel limit")
           }
           pixels -= area
-          const decoded = loadImage(prepared.bytes)
-          const image = signal ? await abortable(decoded, signal) : await decoded
+          let image: ImageAsset
+          if (this.svg && prepared.svg) {
+            image = new Vector(new TextDecoder().decode(prepared.bytes), width, height)
+            // Validate references and geometry now, keeping only the drawing
+            // commands until an actual pixel consumer requests this artwork.
+            image.picture(width, height)
+          } else {
+            const decoded = loadImage(prepared.bytes)
+            image = signal ? await abortable(decoded, signal) : await decoded
+          }
           for (const element of elements) images.set(element, image)
         } catch (error) {
           signal?.throwIfAborted()
@@ -365,6 +386,7 @@ export class Resources {
     for (const job of jobs.values()) {
       if (job.error !== undefined) errors.push({ url: job.url, message: job.error })
     }
+    let fonts: LoadedFonts | undefined
     if (this.#options.subresources !== "none") {
       let requests = jobs.size
       const expand = cssImports(
@@ -392,8 +414,25 @@ export class Resources {
           )
         }
       }
+      if (this.#options.fontLoading) {
+        fonts = await loadDocumentFonts(
+          document,
+          sheets,
+          sheetSources,
+          errors,
+          async (url) => {
+            if (++requests > maxAssets) throw new Error(`Page exceeds ${maxAssets} resources`)
+            return (await download(url)).bytes
+          },
+          maxAssetBytes,
+          signal,
+        )
+      }
     }
     signal?.throwIfAborted()
-    return sheetSources.size ? { sheets, images, errors, sheetSources } : { sheets, images, errors }
+    const result: Assets = { sheets, images, errors }
+    if (sheetSources.size) result.sheetSources = sheetSources
+    if (fonts) result.fonts = fonts
+    return result
   }
 }

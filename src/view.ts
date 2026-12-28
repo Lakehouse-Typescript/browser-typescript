@@ -1,3 +1,19 @@
+import { DocumentStorage, type StorageAreas } from "./storage.js"
+import { createFragmentation, type Fragmentation } from "./fragmentation.js"
+import { installDocumentFonts } from "./font-loading.js"
+import { bindVector } from "./vector.js"
+import {
+  createCompositor,
+  project,
+  visualBox,
+  mapped,
+  type Matrix,
+  type TransformResolver,
+} from "./compositor.js"
+import { PageAnimations } from "./animations.js"
+import type { AnimationHandle } from "./public.js"
+import { canvasVersion, installCanvas } from "./dom-canvas.js"
+import { TextProfile } from "./text-layout.js"
 import type { Scripts } from "./scripts.js"
 import type { JavaScriptOptions } from "./script-options.js"
 import { installControlTracking } from "./control-changes.js"
@@ -5,6 +21,7 @@ import { hitTest, clips } from "./hit.js"
 import { installStyle } from "./dom-style.js"
 import { bounds, clamp } from "./geometry.js"
 import { Layout } from "./layout.js"
+import { stickyLayers } from "./sticky.js"
 import { TextIndex } from "./text-index.js"
 import { paint } from "./paint.js"
 import { computeStyles, installMedia, type Style } from "./style.js"
@@ -12,7 +29,7 @@ import type { Box, TextRun, Viewport } from "./types.js"
 import type { Resources } from "./resources.js"
 import type { JSDOM } from "jsdom"
 
-import type { ScreenshotOptions, TextMatch } from "./public.js"
+import type { ScreenshotOptions, TextMatch, TextLayoutOptions } from "./public.js"
 export function dimensions(viewport: Viewport): Viewport {
   const { width, height } = viewport
   if (![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 32768))
@@ -27,15 +44,40 @@ interface Snapshot {
   styles: Map<Element, Style>
   fixed: Set<Element>
   size: Viewport
+  contentHeight: number
   text: TextRun[]
+  sticky?: ReturnType<typeof stickyLayers>
   index?: TextIndex
+  canvases?: Element[]
+  capture?: {
+    full: boolean
+    scale: number
+    background: string
+    renderer: string
+    scrollX: number
+    scrollY: number
+    versions?: number[]
+    png: Uint8Array
+  }
 }
 
-function snapshot(document: Document, viewport: Viewport, assets: Assets): Snapshot {
+function snapshot(
+  document: Document,
+  viewport: Viewport,
+  assets: Assets,
+  profile?: TextProfile,
+  transformFor?: TransformResolver,
+  animations?: PageAnimations,
+  fragmentation?: Fragmentation,
+  filters = false,
+  medium: "print" | "screen" = "screen",
+): Snapshot {
   const boxes = new Map<Element, Box[]>(),
     fixed = new Set<Element>(),
     text: TextRun[] = []
-  const size = { ...viewport }
+  let canvases: Element[] | undefined
+  let hasSticky = false
+  const size = { width: viewport.width, height: 0 }
   // A script can detach the document element and later put it back. Paint
   // just the canvas background while the DOM has no renderable root.
   if (!document.documentElement) {
@@ -48,21 +90,46 @@ function snapshot(document: Document, viewport: Viewport, assets: Assets): Snaps
       content: rect,
       children: [],
     }
-    return { root, boxes, styles: new Map(), fixed, size, text }
+    return { root, boxes, styles: new Map(), fixed, size: { ...viewport }, contentHeight: 0, text }
   }
-  const styles = computeStyles(document, viewport, assets.sheets)
-  const root = new Layout(viewport, styles, assets.images).render(document.documentElement)
-  function visit(node: Box | TextRun, anchored = false, clipX = false, clipY = false) {
+  const styles = computeStyles(document, viewport, assets.sheets, undefined, medium)
+  animations?.apply(styles, assets.sheets, viewport, medium)
+  profile?.bind(styles, assets.fonts, viewport, medium)
+  const root = new Layout(
+    viewport,
+    styles,
+    assets.images,
+    undefined,
+    transformFor,
+    fragmentation,
+    filters,
+  ).render(document.documentElement)
+  function visit(node: Box | TextRun, anchored = false, clipX = false, clipY = false, parent?: Matrix) {
     if (node.style.display === "none") return
+    const world = transformFor ? project(node, parent) : undefined
+    const rect = visualBox(node)
     anchored ||= node.kind === "box" && node.style.position === "fixed" && !node.fixedToAncestor
     if (!anchored) {
-      if (!clipX) size.width = Math.max(size.width, Math.ceil(node.x + node.width))
-      if (!clipY) size.height = Math.max(size.height, Math.ceil(node.y + node.height))
+      if (!clipX)
+        size.width = Math.max(
+          size.width,
+          Math.ceil(world ? Math.max(node.x + node.width, rect.x + rect.width) - 1e-9 : node.x + node.width),
+        )
+      if (!clipY)
+        size.height = Math.max(
+          size.height,
+          Math.ceil(
+            world ? Math.max(node.y + node.height, rect.y + rect.height) - 1e-9 : node.y + node.height,
+          ),
+        )
     }
     if (node.kind === "text") {
       if (node.style.visibility === "visible") text.push(node)
       return
     }
+    if (node.image) bindVector(node, styles, assets.errors)
+    if (node.style.position === "sticky") hasSticky = true
+    if (node.element.localName === "canvas") (canvases ??= []).push(node.element)
     if (anchored) fixed.add(node.element)
     const entries = boxes.get(node.element) ?? []
     entries.push(node)
@@ -71,18 +138,26 @@ function snapshot(document: Document, viewport: Viewport, assets: Assets): Snaps
       const maskX = clipX || clips(node, "x"),
         maskY = clipY || clips(node, "y")
       if (node.lineExtent && !anchored) {
-        if (!maskX) size.width = Math.max(size.width, Math.ceil(node.content.x + node.lineExtent.width))
-        if (!maskY) size.height = Math.max(size.height, Math.ceil(node.content.y + node.lineExtent.height))
+        const extent = mapped(node, { x: node.content.x, y: node.content.y, ...node.lineExtent })
+        if (!maskX) size.width = Math.max(size.width, Math.ceil(extent.x + extent.width))
+        if (!maskY) size.height = Math.max(size.height, Math.ceil(extent.y + extent.height))
       }
-      for (const child of node.children) visit(child, anchored, maskX, maskY)
+      for (const child of node.children) visit(child, anchored, maskX, maskY, world)
     }
   }
   visit(root)
-  return { root, boxes, styles, fixed, size, text }
+  // Keep the actual content extent for print. Unused viewport space would add blank sheets.
+  const contentHeight = size.height
+  size.height = Math.max(contentHeight, viewport.height)
+  const sticky = hasSticky && medium === "screen" ? stickyLayers(root, viewport, transformFor) : undefined
+  // Preserve line breaks in normal flow, even if later scrolling covers text.
+  const index = sticky ? new TextIndex(text, true) : undefined
+  return { root, boxes, styles, fixed, size, contentHeight, text, canvases, sticky, index }
 }
 
 export class View {
   readonly dom: JSDOM
+  readonly storage: DocumentStorage
   readonly observer: MutationObserver
   viewport: Viewport
   assets: Assets
@@ -91,21 +166,102 @@ export class View {
   scripts?: Scripts
   #loading?: Promise<Scripts>
   #snapshot?: Snapshot
+  readonly #profile?: TextProfile
+  readonly animations?: PageAnimations
+  readonly transformFor?: TransformResolver
+  readonly fragmentation?: Fragmentation
+  readonly filters: boolean
+  readonly fontLoading: boolean
+  fontGeneration = 0
+  readonly canvasEnabled: boolean
   #closed = false
+  #nextFrame = 0
+  readonly #frames = new Map<number, FrameRequestCallback>()
 
-  constructor(dom: JSDOM, viewport: Viewport, assets: Assets) {
+  constructor(
+    dom: JSDOM,
+    viewport: Viewport,
+    assets: Assets,
+    options: {
+      localStorage?: StorageAreas
+      canvas?: boolean
+      textLayout?: TextLayoutOptions
+      compositor?: boolean
+      animations?: boolean
+      fontLoading?: boolean
+      fragmentation?: boolean
+      filters?: boolean
+    } = {},
+    sessionStorage: StorageAreas = new Map(),
+  ) {
+    this.filters = !!options.filters
+    this.fontLoading = !!options.fontLoading
+    if (options.fragmentation) this.fragmentation = createFragmentation()
+    if (this.fontLoading || (options.textLayout && options.textLayout !== "native"))
+      this.#profile = new TextProfile(options.textLayout ?? "native")
     this.dom = dom
     this.viewport = viewport
     this.assets = assets
     const window = dom.window
     const document = window.document
+    this.storage = new DocumentStorage(window, options.localStorage ?? new Map(), sessionStorage)
+    if (this.fontLoading) installDocumentFonts(document, assets.fonts)
+    const view = this
+    if (options.compositor) this.transformFor = createCompositor()
+    if (options.animations) {
+      this.animations = new PageAnimations(document, () => this.invalidate())
+      window.requestAnimationFrame = (callback: FrameRequestCallback) => {
+        if (typeof callback !== "function") throw new TypeError("Expected an animation callback")
+        this.#frames.set(++this.#nextFrame, callback)
+        return this.#nextFrame
+      }
+      window.cancelAnimationFrame = (id: number) => {
+        this.#frames.delete(id)
+      }
+      Object.defineProperty(window.performance, "now", {
+        configurable: true,
+        value: () => view.animations!.currentTime,
+      })
+      Object.defineProperties(window.Element.prototype, {
+        animate: {
+          configurable: true,
+          writable: true,
+          value(
+            this: Element,
+            frames: Keyframe[] | PropertyIndexedKeyframes,
+            options?: number | KeyframeAnimationOptions,
+          ) {
+            return view.animate(this, frames, options)
+          },
+        },
+        getAnimations: {
+          configurable: true,
+          writable: true,
+          value(this: Element) {
+            return view.getAnimations(this)
+          },
+        },
+      })
+      Object.defineProperties(document, {
+        timeline: {
+          configurable: true,
+          value: {
+            get currentTime() {
+              return view.animations!.currentTime
+            },
+          },
+        },
+        getAnimations: { configurable: true, value: () => view.getAnimations() },
+      })
+    }
+    this.canvasEnabled = !!options.canvas
+    if (this.canvasEnabled) installCanvas(this)
     this.observer = new window.MutationObserver((records) => this.#changed(records))
     this.observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
     const invalidate = () => this.invalidate()
     installControlTracking(document.defaultView!, invalidate)
     for (const event of ["focusin", "focusout", "input", "change", "reset", "toggle"])
       document.addEventListener(event, invalidate, true)
-    const view = this
     Object.defineProperties(window, {
       innerWidth: { configurable: true, get: () => view.viewport.width },
       innerHeight: { configurable: true, get: () => view.viewport.height },
@@ -171,15 +327,17 @@ export class View {
     window.Element.prototype.getClientRects = function (this: Element) {
       if (!this.isConnected) return Object.assign([], { item: () => null })
       const { boxes, fixed } = view.current
-      const list = (boxes.get(this) ?? []).map(
-        (box) =>
-          new window.DOMRect(
-            box.x - (fixed.has(this) ? 0 : view.x),
-            box.y - (fixed.has(this) ? 0 : view.y),
-            box.width,
-            box.height,
-          ),
-      )
+      const list = (boxes.get(this) ?? [])
+        .map(visualBox)
+        .map(
+          (box) =>
+            new window.DOMRect(
+              box.x - (fixed.has(this) ? 0 : view.x),
+              box.y - (fixed.has(this) ? 0 : view.y),
+              box.width,
+              box.height,
+            ),
+        )
       return Object.assign(list, { item: (index: number) => list[index] ?? null })
     }
     document.elementFromPoint = (x, y) => this.hit(x, y)
@@ -190,7 +348,7 @@ export class View {
       Object.defineProperty(window.HTMLElement.prototype, key, {
         configurable: true,
         get(this: Element) {
-          return Math.round(view.rect(this)?.[dimension] ?? 0)
+          return Math.round(bounds(view.current.boxes.get(this) ?? [])?.[dimension] ?? 0)
         },
       })
     }
@@ -205,6 +363,33 @@ export class View {
     }
   }
 
+  seek(timeMs: number) {
+    if (!this.animations) throw new Error("Enable animations to seek the document timeline")
+    if (!Number.isFinite(timeMs) || timeMs < 0)
+      throw new RangeError("Expected a nonnegative animation time in milliseconds")
+    // Establish new CSS animations at the current time before advancing.
+    void this.current
+    this.animations.seek(timeMs)
+    const callbacks = [...this.#frames]
+    this.scripts?.frame(timeMs)
+    for (const [key, callback] of callbacks) {
+      if (this.#frames.delete(key)) callback.call(this.dom.window, timeMs)
+    }
+  }
+  animate(
+    element: Element,
+    frames: Keyframe[] | PropertyIndexedKeyframes,
+    options?: number | KeyframeAnimationOptions,
+  ): AnimationHandle {
+    if (!this.animations) throw new Error("Enable animations to animate an element")
+    if (element.ownerDocument !== this.document) throw new Error("Expected an element in this document")
+    return this.animations.animate(element, frames, options)
+  }
+  getAnimations(element?: Element): AnimationHandle[] {
+    if (!this.animations) return []
+    void this.current
+    return this.animations.getAnimations(element)
+  }
   enableScripts(options: Required<JavaScriptOptions>) {
     return (this.#loading ??= import("./scripts.js").then(async ({ Scripts }) => {
       if (this.#closed) throw new Error("Document is closed")
@@ -235,13 +420,50 @@ export class View {
   invalidate() {
     this.#snapshot = undefined
   }
+  replaceAssets(assets: Assets) {
+    if (this.fontLoading) {
+      installDocumentFonts(this.document, assets.fonts)
+      this.fontGeneration++
+    }
+    this.assets = assets
+    this.invalidate()
+  }
+
+  forMedia(medium: "print" | "screen", fragmentation: Fragmentation | null | undefined = this.fragmentation) {
+    // Printing with screen styles still uses unscrolled, in-flow geometry.
+    if (medium === "screen" && (fragmentation ?? undefined) === this.fragmentation && !this.current.sticky)
+      return this.current
+    this.#changed(this.observer.takeRecords())
+    return snapshot(
+      this.document,
+      this.viewport,
+      this.assets,
+      this.#profile,
+      this.transformFor,
+      this.animations,
+      fragmentation ?? undefined,
+      this.filters,
+      medium,
+    )
+  }
+
   get current() {
     if (this.#closed) throw new Error("Document is closed")
     this.#changed(this.observer.takeRecords())
     if (!this.#snapshot) {
-      this.#snapshot = snapshot(this.document, this.viewport, this.assets)
+      this.#snapshot = snapshot(
+        this.document,
+        this.viewport,
+        this.assets,
+        this.#profile,
+        this.transformFor,
+        this.animations,
+        this.fragmentation,
+        this.filters,
+      )
       this.x = clamp(this.x, 0, this.#snapshot.size.width - this.viewport.width)
       this.y = clamp(this.y, 0, this.#snapshot.size.height - this.viewport.height)
+      this.#snapshot.sticky?.(this.x, this.y)
     }
     return this.#snapshot
   }
@@ -256,7 +478,7 @@ export class View {
   rect(el: Element, client = false) {
     if (!el.isConnected) return null
     const { boxes, fixed } = this.current
-    const rect = bounds(boxes.get(el) ?? [])
+    const rect = bounds((boxes.get(el) ?? []).map(visualBox))
     if (rect && client !== fixed.has(el)) {
       rect.x += client ? -this.x : this.x
       rect.y += client ? -this.y : this.y
@@ -279,6 +501,7 @@ export class View {
     if (left === this.x && top === this.y) return
     this.x = left
     this.y = top
+    this.#snapshot?.sticky?.(left, top)
     this.document.dispatchEvent(new this.dom.window.Event("scroll", { bubbles: true }))
   }
 
@@ -307,19 +530,67 @@ export class View {
     return (state.index ??= new TextIndex(state.text)).find(text, state.fixed, this.x, this.y)
   }
 
+  clearCapture() {
+    if (this.#snapshot) this.#snapshot.capture = undefined
+  }
+
   screenshot(options: ScreenshotOptions = {}) {
-    const { root, size } = this.current
-    return paint(root, options.fullPage ? size : this.viewport, {
-      ...options,
-      layoutViewport: this.viewport,
-      scrollX: options.fullPage ? 0 : this.x,
-      scrollY: options.fullPage ? 0 : this.y,
-    })
+    const state = this.current
+    const { root, size, canvases, capture } = state
+    const { fullPage: full = false, scale = 1, background = "white", renderer = "native" } = options
+    const scrollX = full ? 0 : this.x,
+      scrollY = full ? 0 : this.y
+    // Reflow replaces the snapshot. Scroll offsets, capture options and canvas
+    // pixels can still change while that same layout remains valid.
+    if (
+      capture &&
+      capture.full === full &&
+      capture.scale === scale &&
+      capture.renderer === renderer &&
+      capture.background === background &&
+      capture.scrollX === scrollX &&
+      capture.scrollY === scrollY &&
+      !canvases?.some((el, i) => canvasVersion(el) !== capture.versions?.[i])
+    ) {
+      return renderer === "native" ? Buffer.from(capture.png) : capture.png.slice()
+    }
+    let png: Uint8Array
+    const reset = full && (this.x || this.y) ? state.sticky : undefined
+    try {
+      reset?.(0, 0)
+      png = paint(root, full ? size : this.viewport, {
+        renderer,
+        scale,
+        background,
+        layoutViewport: this.viewport,
+        scrollX,
+        scrollY,
+      })
+    } finally {
+      reset?.(this.x, this.y)
+    }
+    // Keep a private copy of one small PNG. A caller can edit or transfer
+    // its own array, and inactive history entries release this allocation.
+    if (png.length <= 1024 * 1024) {
+      state.capture = {
+        full,
+        scale,
+        background,
+        renderer,
+        scrollX,
+        scrollY,
+        versions: canvases?.map(canvasVersion),
+        png: Uint8Array.from(png),
+      }
+    } else state.capture = undefined
+    return png
   }
   close() {
     if (this.#closed) return
     this.#closed = true
+    this.#frames.clear()
     this.scripts?.close()
+    this.storage.close()
     this.observer.disconnect()
     this.dom.window.close()
     this.invalidate()

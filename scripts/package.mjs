@@ -1,3 +1,4 @@
+import { assertPreview } from "./assert-preview.mjs"
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -29,6 +30,25 @@ try {
     "examples/guide.png",
     "examples/demo.mjs",
     "examples/interactive.mjs",
+    "examples/rendering.html",
+    "examples/trail.png",
+    "examples/rendering.mjs",
+    "examples/graphics.mjs",
+    "examples/graphics.html",
+    "examples/crossing.png",
+    "examples/advanced.mjs",
+    "examples/advanced.html",
+    "examples/tides.png",
+    "examples/atlas.mjs",
+    "examples/atlas-preview.png",
+    ...["site", "tour", "places", "map", "landscapes"].map((name) => "examples/atlas/" + name + ".mjs"),
+    ...["shop", "insights"].map((name) => "examples/atlas/" + name + ".html"),
+    ...["planner", "shop", "insights"].flatMap((name) => [
+      "examples/atlas/" + name + ".js",
+      "examples/atlas/" + name + ".css",
+    ]),
+    "examples/space-grotesk-latin-700-normal.woff",
+    "examples/Space-Grotesk-OFL.txt",
   ]
   for (const family of ["Mono", "Sans", "Serif"]) {
     for (const style of ["Regular", "Italic", "Bold", "BoldItalic"])
@@ -159,13 +179,37 @@ try {
   equal(invalid.stdout.length, 0)
   match(invalid.stderr.toString(), /renderer/i)
 
+  for (const [args, name] of [
+    [["render", "-", "-", "--font-loading"], "font-loading-typescript"],
+    [["render", "-", "-", "--filters"], "filter-effects-typescript"],
+    [["render", "-", "-", "--fragmentation"], "css-fragmentation-typescript"],
+    [["render", "-", "-", "--svg"], "svg-typescript"],
+    [["render", "-", "-", "--compositor"], "compositor-typescript"],
+    [["render", "-", "-", "--animations"], "web-animations-typescript"],
+    [["pdf", "-", "-"], "pdf-typescript"],
+    [["render", "-", "-", "--canvas"], "canvas-typescript"],
+    [["render", "-", "-", "--text-layout", "text-layout-typescript"], "text-layout-typescript"],
+    [["render", "-", "-", "--renderer", "skia-typescript"], "skia-typescript"],
+  ]) {
+    const input =
+      name === "filter-effects-typescript"
+        ? html + "<style>main{filter:invert(1)}</style>"
+        : name === "web-animations-typescript"
+          ? html + "<style>@keyframes fade{to{opacity:0}}main{animation:fade 1s}</style>"
+          : html
+    const missing = spawnSync(bin("browser-ts"), args, { cwd, input })
+    equal(missing.status, 1)
+    equal(missing.stdout.length, 0)
+    match(missing.stderr.toString(), new RegExp("Install the optional " + name))
+  }
+
   const examples = join(cwd, "node_modules/browser-typescript/examples")
   const guide = readFileSync(join(examples, "guide.png"))
   equal(guide.readUInt32BE(16), 1000)
   equal(guide.readUInt32BE(20), 660)
   const output = join(cwd, "reproduced.png")
   run(process.execPath, [join(examples, "demo.mjs"), output])
-  ok(guide.equals(readFileSync(output)), "The installed example must reproduce the bundled guide")
+  await assertPreview(readFileSync(output), guide, "Guide")
   run(process.execPath, [join(examples, "interactive.mjs")])
   const progress = JSON.parse(readFileSync(join(cwd, "build/inspection.json"), "utf8"))
   equal(progress.cascade.width.winner.resolved, "50%")

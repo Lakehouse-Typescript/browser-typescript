@@ -1,7 +1,7 @@
 {
   "name": "browser-typescript",
   "version": "0.1.0",
-  "description": "An embeddable TypeScript browser for navigating HTML, inspecting layout and rendering PNG screenshots in Node.js.",
+  "description": "An embeddable TypeScript browser for HTML, CSS inspection, interactive canvas, PNG screenshots and PDF export.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -37,11 +37,30 @@
     "test:parity": "npm run build && node scripts/parity.mjs",
     "test:wpt": "npm run build && node scripts/wpt.mjs",
     "test:package": "node scripts/package.mjs",
+    "bench:atlas": "npm run build && node scripts/bench-atlas.mjs",
+    "bench:renderers": "npm run build && node scripts/bench-renderers.mjs",
     "bench": "npm run build && node scripts/benchmark.mjs",
     "demo": "npm run build && node examples/demo.mjs",
-    "format": "prettier --write src test scripts examples/*.mjs package.json tsconfig*.json *.md",
+    "format": "prettier --write src test scripts examples/*.mjs examples/atlas/*.mjs examples/atlas/*.js examples/atlas/*.css package.json tsconfig*.json *.md",
     "prepack": "npm run build",
-    "demo:interactive": "npm run build && node examples/interactive.mjs"
+    "demo:interactive": "npm run build && node examples/interactive.mjs",
+    "link:renderers": "node scripts/link-renderers.mjs",
+    "demo:rendering": "npm run build && node examples/rendering.mjs",
+    "test:rendering": "npm run build && node --test test/rendering.mjs",
+    "test:rendering:package": "node scripts/rendering-package.mjs",
+    "link:graphics": "node scripts/link-renderers.mjs --graphics",
+    "test:graphics": "npm run build && node --test test/graphics.mjs",
+    "demo:graphics": "npm run build && node examples/graphics.mjs",
+    "test:graphics:parity": "npm run build && node scripts/graphics-parity.mjs",
+    "test:graphics:package": "node scripts/rendering-package.mjs --graphics",
+    "link:all": "node scripts/link-renderers.mjs --all",
+    "test:advanced": "npm run build && node --test test/filters.mjs test/font-loading.mjs test/fragmentation.mjs test/advanced.mjs",
+    "test:advanced:package": "node scripts/rendering-package.mjs --all",
+    "build:atlas": "node examples/atlas/site.mjs",
+    "demo:atlas": "npm run build && node examples/atlas.mjs",
+    "test:atlas:parity": "npm run build && node scripts/atlas-parity.mjs",
+    "demo:advanced": "npm run build && node examples/advanced.mjs",
+    "test:advanced:parity": "npm run build && node scripts/advanced-parity.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": ">=1",
@@ -60,10 +79,46 @@
     "typescript": ">=5.9"
   },
   "peerDependencies": {
-    "skia-typescript": ">=0.1"
+    "canvas-typescript": ">=0.1",
+    "pdf-typescript": ">=0.1",
+    "skia-typescript": ">=0.1",
+    "text-layout-typescript": ">=0.1",
+    "compositor-typescript": ">=0.1",
+    "svg-typescript": ">=0.1",
+    "web-animations-typescript": ">=0.1",
+    "filter-effects-typescript": ">=0.1",
+    "font-loading-typescript": ">=0.1",
+    "css-fragmentation-typescript": ">=0.1"
   },
   "peerDependenciesMeta": {
     "skia-typescript": {
+      "optional": true
+    },
+    "text-layout-typescript": {
+      "optional": true
+    },
+    "canvas-typescript": {
+      "optional": true
+    },
+    "pdf-typescript": {
+      "optional": true
+    },
+    "compositor-typescript": {
+      "optional": true
+    },
+    "svg-typescript": {
+      "optional": true
+    },
+    "web-animations-typescript": {
+      "optional": true
+    },
+    "filter-effects-typescript": {
+      "optional": true
+    },
+    "font-loading-typescript": {
+      "optional": true
+    },
+    "css-fragmentation-typescript": {
       "optional": true
     }
   }

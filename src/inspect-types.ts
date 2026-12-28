@@ -72,6 +72,8 @@ export interface Inspection {
     boxSizing: string
     /** Local translation in CSS pixels. Applied after flow sizing. */
     translation?: { x: number; y: number }
+    /** Affine CSS transform for this fragment, including its origin in document coordinates. */
+    transform?: { a: number; b: number; c: number; d: number; e: number; f: number }
     formattingContext: "block" | "inline" | "flex" | "grid" | "table" | "replaced" | "none"
     participation: "root" | "block" | "inline" | "flex-item" | "grid-item" | "table" | "out-of-flow" | "none"
     suppressedBy?: {

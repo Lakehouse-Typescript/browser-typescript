@@ -133,6 +133,7 @@ export function cascade(
   viewport: Viewport,
   sheets: ReadonlyMap<Element, string>,
   focus?: ReadonlySet<Element>,
+  medium: "screen" | "print" = "screen",
 ) {
   const matched = new Map<Element, Block[]>()
   const root: Layer = { order: 0 }
@@ -224,7 +225,7 @@ export function cascade(
           else visit(node.nodes, sublayer(layer, node.params), parent, depth + 1)
         } else if (
           node.nodes &&
-          ((kind === "media" && matchesMedia(node.params, viewport, document)) ||
+          ((kind === "media" && matchesMedia(node.params, viewport, document, medium)) ||
             (kind === "supports" && document.defaultView?.CSS?.supports(node.params)))
         )
           visit(node.nodes, layer, parent, depth + 1)
@@ -244,7 +245,7 @@ export function cascade(
     const type = el.getAttribute("type")?.trim().toLowerCase()
     if (type && type !== "text/css") continue
     const text = sheets.get(el) ?? (el.localName === "style" ? el.textContent : null)
-    if (text && matchesMedia(el.getAttribute("media") ?? "", viewport, document)) {
+    if (text && matchesMedia(el.getAttribute("media") ?? "", viewport, document, medium)) {
       let nodes = parsed.get(text)
       if (!nodes) {
         nodes = parseSheet(text, document)

@@ -1,3 +1,4 @@
+import type { Style } from "./style.js"
 import { imageSize } from "image-size"
 
 function absolute(value: string | null) {
@@ -34,7 +35,12 @@ function svgSize(svg: Element) {
 
 // Give the rasterizer explicit dimensions. Nested references stay inside this SVG,
 // so even the decoder's own resource handling follows the page's loading policy.
-export function prepareImage(bytes: Uint8Array, document: Document, inline?: Element) {
+export function prepareImage(
+  bytes: Uint8Array,
+  document: Document,
+  inline?: Element,
+  styles?: Map<Element, Style>,
+) {
   let svg = inline?.cloneNode(true) as Element | undefined
   const view = document.defaultView
   if (!svg && view && /^\s*</.test(new TextDecoder().decode(bytes.subarray(0, 512)))) {
@@ -49,6 +55,45 @@ export function prepareImage(bytes: Uint8Array, document: Document, inline?: Ele
     if (type === "svg") throw new Error("Invalid SVG document")
     return { bytes, width, height }
   }
+  if (inline && styles) {
+    // Materialize page CSS (including sampled keyframes) on a private clone.
+    // Presentation attributes on the live DOM remain available to the next frame.
+    const source = [inline, ...inline.querySelectorAll("*")]
+    const copies = [svg, ...svg.querySelectorAll("*")]
+    for (const [index, element] of source.entries()) {
+      const style = styles.get(element)
+      if (!style) continue
+      const clone = copies[index] as SVGElement
+      if (!clone.style) continue
+      for (const key of [
+        "fill",
+        "fill-opacity",
+        "fill-rule",
+        "stroke",
+        "stroke-width",
+        "stroke-opacity",
+        "stroke-dasharray",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "stop-color",
+        "stop-opacity",
+      ]) {
+        if (style[key]) clone.style.setProperty(key, style[key])
+      }
+      if (index === 0) {
+        // The outer element already participates in HTML transforms and opacity.
+        for (const key of ["transform", "translate", "rotate", "scale", "opacity"])
+          clone.style.removeProperty(key)
+        if (!clone.hasAttribute("color")) clone.setAttribute("color", style.color)
+      } else {
+        const parent = element.parentElement && styles.get(element.parentElement)
+        if (style.color !== parent?.color) clone.style.setProperty("color", style.color)
+        if (style.opacity !== "1") clone.style.setProperty("opacity", style.opacity)
+        if (style.display === "none") clone.style.setProperty("display", "none")
+        if (style.visibility !== parent?.visibility) clone.style.setProperty("visibility", style.visibility)
+      }
+    }
+  }
   for (const item of svg.querySelectorAll("script, image, feImage, foreignObject")) item.remove()
   for (const item of svg.querySelectorAll("*")) {
     for (const attr of [...item.attributes]) {
@@ -58,5 +103,5 @@ export function prepareImage(bytes: Uint8Array, document: Document, inline?: Ele
   const { width, height } = svgSize(svg)
   svg.setAttribute("width", String(width))
   svg.setAttribute("height", String(height))
-  return { bytes: Buffer.from(new view.XMLSerializer().serializeToString(svg)), width, height }
+  return { bytes: Buffer.from(new view.XMLSerializer().serializeToString(svg)), width, height, svg: true }
 }

@@ -1,4 +1,5 @@
-import { createRequire } from "node:module"
+import type { Shaper, ShapedRun } from "./text-layout.js"
+import { peer } from "./peers.js"
 import { readFileSync } from "node:fs"
 import { createCanvas, type Canvas, type Image as NativeImage } from "@napi-rs/canvas"
 
@@ -21,6 +22,7 @@ interface RasterImage {
 interface Surface {
   width: number
   height: number
+  readPixels(): Uint8ClampedArray
   getCanvas(): Drawing
   makeImageSnapshot(): RasterImage
   encodeToBytes(): Uint8Array
@@ -30,14 +32,17 @@ interface Drawing {
   saveLayerAlpha(alpha: number): number
   restore(): void
   resetMatrix(): void
+  concat(matrix: unknown): void
   setMatrix(matrix: unknown): void
-  getTotalMatrix(): { tx: number; ty: number }
+  getTotalMatrix(): { a: number; b: number; c: number; d: number; tx: number; ty: number }
   translate(x: number, y: number): void
   scale(x: number, y: number): void
   clipPath(path: Path, op: "intersect", antialias: boolean): void
   drawPath(path: Path, paint: object): void
   drawRect(rect: unknown, paint: object): void
+  drawShapedText(layout: Shaper, runs: ShapedRun[], x: number, y: number, paint: object): void
   drawText(text: string, x: number, y: number, font: unknown, paint: object): void
+  drawPicture(picture: unknown): void
   drawImage(image: RasterImage, x: number, y: number): void
   drawImageRect(image: RasterImage, src: unknown, dst: unknown, paint: object, sampling: string): void
 }
@@ -56,18 +61,9 @@ interface Skia {
 
 let library: Skia | undefined
 const faces = new Map<string | Uint8Array, unknown>()
-const images = new WeakMap<NativeImage, RasterImage>()
+const images = new WeakMap<NativeImage | Canvas, RasterImage>()
 function loadSkia() {
-  if (library) return library
-  const require = createRequire(import.meta.url)
-  try {
-    require.resolve("skia-typescript")
-  } catch {
-    throw new Error("Install the optional skia-typescript peer to use this renderer")
-  }
-  const skia: Skia = require("skia-typescript")
-  library = skia
-  return skia
+  return (library ??= peer<Skia>("skia-typescript"))
 }
 
 class Gradient {
@@ -141,9 +137,12 @@ export class SkiaContext {
   scale(x: number, y: number) {
     this.#drawing.scale(x, y)
   }
+  transform(a: number, b: number, c: number, d: number, e: number, f: number) {
+    this.#drawing.concat(new this.#s.Matrix(a, b, c, d, e, f))
+  }
   getTransform() {
-    const { tx, ty } = this.#drawing.getTotalMatrix()
-    return { e: tx, f: ty }
+    const { a, b, c, d, tx, ty } = this.#drawing.getTotalMatrix()
+    return { a, b, c, d, e: tx, f: ty }
   }
   set fillStyle(value: Ink) {
     this.#state.fill = value
@@ -262,7 +261,29 @@ export class SkiaContext {
       antiAlias: true,
     })
   }
-  drawImage(image: NativeImage, x: number, y: number, w: number, h: number) {
+  drawPicture(picture: unknown, x: number, y: number) {
+    this.#drawing.save()
+    this.#drawing.translate(x, y)
+    this.#drawing.drawPicture(picture)
+    this.#drawing.restore()
+  }
+  drawPixels(
+    source: { width: number; height: number; data: Uint8ClampedArray },
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) {
+    const image = this.#s.Image.fromRGBA(source.width, source.height, source.data)
+    this.#drawing.drawImageRect(
+      image,
+      this.#s.rect(0, 0, source.width, source.height),
+      this.#s.rect(x, y, w, h),
+      {},
+      "linear",
+    )
+  }
+  drawImage(image: NativeImage | Canvas, x: number, y: number, w: number, h: number) {
     let decoded = images.get(image)
     if (!decoded) {
       const { width, height } = image
@@ -278,6 +299,9 @@ export class SkiaContext {
       {},
       this.#state.smoothing ? "linear" : "nearest",
     )
+  }
+  shapedText(layout: Shaper, runs: ShapedRun[], x: number, y: number) {
+    this.#draw((canvas) => canvas.drawShapedText(layout, runs, x, y, this.#paint()))
   }
   text(
     text: string,

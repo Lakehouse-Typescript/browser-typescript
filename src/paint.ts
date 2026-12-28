@@ -1,3 +1,5 @@
+import { PDFContext } from "./pdf-context.js"
+import { filterLayers } from "./filters.js"
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from "@napi-rs/canvas"
 import { SkiaContext } from "./skia.js"
 import type { Renderer } from "./public.js"
@@ -33,7 +35,9 @@ export function paintOrder(box: Box): readonly (Box | TextRun)[] {
     const positioned = style.position && style.position !== "static"
     const z = Number(style["z-index"])
     if ((positioned || flexOrGrid) && z) return z
-    return positioned || item.translation || Number(style.opacity) < 1 ? 0.5 : 0
+    return positioned || item.transform || item.translation || item.filter || Number(style.opacity) < 1
+      ? 0.5
+      : 0
   }
   const ordered = box.children.slice().sort((a, b) => level(a) - level(b))
   orders.set(box, ordered)
@@ -60,7 +64,6 @@ export function paintOpacity(style: Box["style"]) {
 
 export function paint(root: Box, viewport: Viewport, options: PaintOptions = {}): Uint8Array {
   const { scale = 1, scrollX = 0, scrollY = 0 } = options
-  const layoutViewport = options.layoutViewport ?? viewport
   const width = Math.round(viewport.width * scale),
     height = Math.round(viewport.height * scale)
   if (
@@ -81,57 +84,88 @@ export function paint(root: Box, viewport: Viewport, options: PaintOptions = {})
     options.renderer === "skia-typescript"
       ? new SkiaContext(width, height)
       : createCanvas(width, height).getContext("2d")
+  paintTo(context, root, viewport, options)
+  return context instanceof SkiaContext
+    ? context.canvas.encodeToBytes()
+    : context.canvas.toBuffer("image/png")
+}
+
+export function paintTo(
+  context: Context | SkiaContext | PDFContext,
+  root: Box,
+  viewport: Viewport,
+  options: PaintOptions,
+) {
+  const { scale = 1, scrollX = 0, scrollY = 0, layoutViewport = viewport } = options
+  const { width, height } = context.canvas
   context.fillStyle = options.background ?? "white"
   context.fillRect(0, 0, width, height)
-  context.scale(scale, scale)
+  if (!(context instanceof PDFContext)) context.scale(scale, scale)
   const propagated = canvasBackground(root)
-  if (propagated) {
+  function paintBackground(ctx: Context | SkiaContext | PDFContext) {
+    if (!propagated) return
     const tile =
       propagated.style["background-attachment"] === "fixed"
         ? { x: 0, y: 0, ...layoutViewport }
         : { x: root.x - scrollX, y: root.y - scrollY, width: root.width, height: root.height }
-    background(context, { x: 0, y: 0, ...viewport }, propagated.style, layoutViewport, tile)
+    background(ctx, { x: 0, y: 0, ...viewport }, propagated.style, layoutViewport, tile)
   }
+  if (!root.filter) paintBackground(context)
   context.translate(-scrollX, -scrollY)
   const { visible, childClip } = visibility(layoutViewport, scrollX, scrollY, scale)
+  const filtered = filterLayers(layoutViewport)
 
-  // CSS opacity composites the whole subtree once, including overlapping children.
-  // Reuse layers between siblings and bound peak allocation for nested transparency.
+  // Raster backends composite an entire subtree at once. Reuse the native layers
+  // between siblings and bound the pixel allocation for nested transparency.
   const layers: Canvas[] = []
-  function render(parent: Context | SkiaContext, box: Box, fixed: boolean, depth: number, clip: Clip) {
+  function render(
+    parent: Context | SkiaContext | PDFContext,
+    box: Box,
+    fixed: boolean,
+    depth: number,
+    clip: Clip | undefined,
+    density: number,
+  ) {
     const { style } = box
-    if (style.display === "none") return
+    if (style.display === "none" || box.inverse === null) return
     const opacity = paintOpacity(style)
     if (opacity <= 0) return
     let ctx = parent
-    const isolated = opacity < 1
+    const isolated = opacity < 1 && !box.filter
     if (isolated) {
-      if ((depth + 1) * width * height > 64 * 1024 * 1024)
+      const { width, height } = parent.canvas
+      if (!(parent instanceof PDFContext) && (depth + 1) * width * height > 64 * 1024 * 1024)
         throw new RangeError("Opacity layers exceed 64 Mi pixels")
-      if (parent instanceof SkiaContext) parent.beginLayer(opacity)
+      if (parent instanceof SkiaContext || parent instanceof PDFContext) parent.beginLayer(opacity)
       else {
-        const layer = (layers[depth] ??= createCanvas(width, height))
+        let layer = layers[depth]
+        if (!layer || layer.width !== width || layer.height !== height)
+          layer = layers[depth] = createCanvas(width, height)
         ctx = layer.getContext("2d")
         ctx.clearRect(0, 0, width, height)
       }
     }
     ctx.save()
-    if (isolated && !(ctx instanceof SkiaContext)) ctx.setTransform(parent.getTransform())
+    if (isolated && !(ctx instanceof SkiaContext || ctx instanceof PDFContext))
+      ctx.setTransform(parent.getTransform())
     if (style.position === "fixed" && !box.fixedToAncestor && !fixed) {
       ctx.translate(scrollX, scrollY)
       fixed = true
     }
-    drawBox(ctx, box, layoutViewport, scale, box === propagated)
-    const children = paintOrder(box)
-    const area = children.length ? childClip(box, clip, fixed) : clip
-    for (const child of children) {
-      if (!visible(child, area, fixed)) continue
-      if (child.kind === "text") drawText(ctx, child, layoutViewport, scale)
-      else render(ctx, child, fixed, depth + Number(isolated), area)
+    if (box.transform) {
+      const { a, b, c, d, e, f } = box.transform
+      ctx.transform(a, b, c, d, e, f)
     }
+    if (ctx instanceof PDFContext) ctx.link(box)
+    if (box.filter) {
+      if (ctx instanceof PDFContext) ctx.filteredLinks(box)
+      filtered(ctx, box, box.filter, opacity, (layer, scale) =>
+        contents(layer, box, fixed, depth, undefined, scale),
+      )
+    } else contents(ctx, box, fixed, depth + Number(isolated), clip, density)
     ctx.restore()
-    if (isolated && parent instanceof SkiaContext) parent.endLayer()
-    else if (isolated && !(parent instanceof SkiaContext)) {
+    if (isolated && (parent instanceof SkiaContext || parent instanceof PDFContext)) parent.endLayer()
+    else if (isolated && !(parent instanceof SkiaContext || parent instanceof PDFContext)) {
       parent.save()
       parent.resetTransform()
       parent.globalAlpha = opacity
@@ -139,9 +173,31 @@ export function paint(root: Box, viewport: Viewport, options: PaintOptions = {})
       parent.restore()
     }
   }
+  function contents(
+    ctx: Context | SkiaContext | PDFContext,
+    box: Box,
+    fixed: boolean,
+    depth: number,
+    clip: Clip | undefined,
+    density: number,
+  ) {
+    // A root filter includes the canvas background, even when its color was
+    // propagated from the body. A filter on the body alone leaves it in place.
+    if (box === root && box.filter) {
+      ctx.save()
+      ctx.translate(scrollX, scrollY)
+      paintBackground(ctx)
+      ctx.restore()
+    }
+    drawBox(ctx, box, layoutViewport, density, box === propagated)
+    const children = paintOrder(box)
+    const area = clip && children.length ? childClip(box, clip, fixed) : clip
+    for (const child of children) {
+      if (area && !visible(child, area, fixed)) continue
+      if (child.kind === "text") drawText(ctx, child, layoutViewport, density)
+      else render(ctx, child, fixed, depth, area, density)
+    }
+  }
 
-  render(context, root, false, 0, { left: 0, top: 0, right: width / scale, bottom: height / scale })
-  return context instanceof SkiaContext
-    ? context.canvas.encodeToBytes()
-    : context.canvas.toBuffer("image/png")
+  render(context, root, false, 0, { left: 0, top: 0, right: width / scale, bottom: height / scale }, scale)
 }

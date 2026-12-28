@@ -1,3 +1,4 @@
+import type { PDFContext } from "./pdf-context.js"
 import type { SkiaContext } from "./skia.js"
 import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas"
 import { list } from "postcss"
@@ -45,7 +46,7 @@ function gradientDirection(value: string, { width, height }: Rect) {
 }
 
 function gradient(
-  ctx: SKRSContext2D | SkiaContext,
+  ctx: SKRSContext2D | SkiaContext | PDFContext,
   value: string,
   rect: Rect,
   style: Style,
@@ -103,7 +104,7 @@ function gradient(
 }
 
 export function background(
-  ctx: SKRSContext2D | SkiaContext,
+  ctx: SKRSContext2D | SkiaContext | PDFContext,
   rect: Rect,
   style: Style,
   viewport: Viewport,

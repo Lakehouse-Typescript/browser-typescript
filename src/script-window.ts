@@ -1,11 +1,42 @@
 // This self-contained function is compiled once inside each QuickJS document.
 // Its closures and prototypes all belong to that document's guest runtime.
-export function installWindow(bridge: (message: string) => string) {
+export function installWindow(
+  bridge: (message: string) => string,
+  installStorage: typeof import("./storage.js").installStorage,
+  installCanvas?: (
+    proto: object,
+    call: (op: string, id: number, ...args: unknown[]) => unknown,
+    targetId: (target: object) => number,
+  ) => void,
+  installAnimations?: (
+    proto: object,
+    call: (op: string, id: number, ...args: unknown[]) => unknown,
+    targetId: (target: object) => number,
+    node: (id: number | null) => object | null,
+  ) => void,
+  installFonts?: (document: object, call: (op: string, id: number, ...args: unknown[]) => unknown) => void,
+) {
+  class DOMException extends Error {
+    constructor(message = "", name = "Error") {
+      super(message)
+      this.name = name
+    }
+    get code() {
+      return this.name === "SecurityError"
+        ? 18
+        : this.name === "QuotaExceededError"
+          ? 22
+          : this.name === "InvalidStateError"
+            ? 11
+            : 0
+    }
+  }
   const encode = JSON.stringify
   const decode = JSON.parse
   function call(op: string, id: number, ...args: unknown[]) {
     const result = decode(bridge(encode([op, id, args])))
     if (result.error) {
+      if (op === "storage") throw new DOMException(result.error, result.name)
       const error = new Error(result.error)
       error.name = result.name
       throw error
@@ -388,7 +419,7 @@ export function installWindow(bridge: (message: string) => string) {
       })
     }
   }
-  for (const name of "nodeType nodeName nodeValue tagName localName id className textContent innerText innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI readyState".split(
+  for (const name of "nodeType nodeName nodeValue tagName localName id className textContent innerText innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI readyState".split(
     " ",
   )) {
     Object.defineProperty(PageNode.prototype, name, {
@@ -436,8 +467,20 @@ export function installWindow(bridge: (message: string) => string) {
       },
     })
 
+  installCanvas?.(PageNode.prototype, call, targetId)
+  installAnimations?.(PageNode.prototype, call, targetId, node)
   const host = globalThis
+  let storageQuota = Infinity
+  installStorage(host, (name, action, key, value) => {
+    // Avoid serializing a write that cannot fit even in an empty area.
+    if (typeof key === "string" && value !== undefined && key.length + value.length > storageQuota)
+      throw new DOMException("Storage quota exceeded", "QuotaExceededError")
+    const result = call("storage", 0, name, action, key, value)
+    if (action === "check") storageQuota = result
+    return result
+  })
   const doc = node(1)!
+  installFonts?.(doc, call)
   ids.set(host, 0)
   const timers = new Map<
     number,
@@ -452,7 +495,7 @@ export function installWindow(bridge: (message: string) => string) {
   ) {
     if (typeof callback !== "function") throw new TypeError("Expected a callback")
     const id = ++sequence
-    call("schedule", 0, id, Number(ms) || 0, repeat)
+    call("schedule", 0, id, Number(ms) || 0, repeat, frame)
     timers.set(id, { callback, args, repeat, frame })
     return id
   }
@@ -462,6 +505,7 @@ export function installWindow(bridge: (message: string) => string) {
   }
   Object.assign(host, {
     window: host,
+    DOMException,
     self: host,
     top: host,
     parent: host,

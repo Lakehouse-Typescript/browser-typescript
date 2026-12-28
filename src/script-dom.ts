@@ -1,14 +1,17 @@
+import { fontList } from "./font-loading.js"
+import { AnimationBridge } from "./script-animation.js"
+import { CanvasBridge } from "./script-canvas.js"
 import type { View } from "./view.js"
 
 // Only primitives and document-local node numbers cross the WASM boundary.
 // A guest never receives a jsdom wrapper, a host callback, or a property path.
 const readable = new Set(
-  "nodeType nodeName nodeValue tagName localName id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI".split(
+  "nodeType nodeName nodeValue tagName localName id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI".split(
     " ",
   ),
 )
 const writable = new Set(
-  "nodeValue id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt htmlFor open required readOnly multiple".split(
+  "nodeValue id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple".split(
     " ",
   ),
 )
@@ -22,6 +25,8 @@ const booleans = new Set("checked selected disabled hidden open required readOnl
 type Notify = (payload: object) => number
 export class ScriptDOM {
   readonly #view: View
+  #canvas?: CanvasBridge
+  #animations?: AnimationBridge
   readonly #nodes: Node[] = []
   readonly #ids = new WeakMap<Node, number>()
   readonly #listeners = new Map<number, () => void>()
@@ -210,6 +215,26 @@ export class ScriptDOM {
     if (op === "listen") return this.#listen(target, key, Number(b), !!c, !!d, !!args[4])
     if (op === "dispatch") return this.#dispatch(target, key, b, c as EventInit, Number(d))
     const node = this.#node(id)
+    if (op === "fonts" && node === doc && this.#view.fontLoading) {
+      if (key === "check") return doc.fonts.check(String(b), String(c))
+      if (key === "list")
+        return {
+          generation: this.#view.fontGeneration,
+          faces: fontList(doc, b == null ? undefined : String(b), c == null ? undefined : String(c)),
+        }
+    }
+    if (op === "animation")
+      return (this.#animations ??= new AnimationBridge(this.#view, (node) => this.id(node))).run(
+        node,
+        key,
+        args.slice(1),
+      )
+    if (op === "canvas")
+      return (this.#canvas ??= new CanvasBridge(this.#view, (id) => this.#node(id))).run(
+        node,
+        key,
+        args.slice(1),
+      )
     const el = node as HTMLElement
     const parent = node as ParentNode
     const ids = (nodes: ArrayLike<Node>) => Array.from(nodes, (child) => this.id(child))
@@ -363,6 +388,8 @@ export class ScriptDOM {
     this.#listeners.clear()
     for (const type of this.#watching) this.#view.dom.window.removeEventListener(type, this.#refresh, true)
     this.#watching.clear()
+    this.#canvas = undefined
+    this.#animations = undefined
     this.#nodes.length = 0
   }
 }

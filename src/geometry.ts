@@ -8,7 +8,16 @@ export const inline = (s: Style) => (s.display ?? "inline").startsWith("inline")
 export const isReplaced = (el: Element) =>
   /^(img|svg|input|select|textarea|canvas|video|iframe)$/.test(el.localName)
 
+const lineHeights = new WeakMap<Style, number>()
 export function lineHeight(style: Style) {
+  let value = lineHeights.get(style)
+  if (value === undefined) {
+    value = resolveLineHeight(style)
+    lineHeights.set(style, value)
+  }
+  return value
+}
+function resolveLineHeight(style: Style) {
   const h = style["line-height"]
   const font = parseFloat(style["font-size"])
   if (!h || h === "normal") return Math.round(font * 1.15)
@@ -42,6 +51,12 @@ export function edges(style: Style, basis: number, viewport: Viewport): Edges {
   return result
 }
 
+// Siblings often share a computed style. Auto sizing then depends only on
+// border and padding widths, already resolved against their containing block.
+const autoSizes = new Map<
+  number,
+  { preferred: number; min: number; max: number; limit: (n: number) => number }
+>()
 // Sizes used by the formatting contexts are always border-box sizes.
 export function sizing(
   style: Style,
@@ -50,6 +65,19 @@ export function sizing(
   basis: number,
   viewport: Viewport,
 ) {
+  if (
+    auto(style[axis]) &&
+    auto(style["min-" + axis]) &&
+    (!style["max-" + axis] || style["max-" + axis] === "none")
+  ) {
+    let entry = autoSizes.get(extras)
+    if (!entry) {
+      entry = { preferred: NaN, min: extras, max: Infinity, limit: (n) => Math.max(n, extras) }
+      if (autoSizes.size >= 64) autoSizes.clear()
+      autoSizes.set(extras, entry)
+    }
+    return entry
+  }
   const size = (name: string, fallback: number) => {
     const value = style[name]
     if (!Number.isFinite(basis) && value?.includes("%")) return fallback

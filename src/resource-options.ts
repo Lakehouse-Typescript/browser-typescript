@@ -1,4 +1,6 @@
 export interface ResourceOptions {
+  /** Resolve stylesheet web fonts with the optional font loading and text layout peers. */
+  fontLoading?: boolean
   /** HTTP transport. Receives a URL, manual redirects and a cancellation signal. */
   fetch?: typeof fetch
   /** Milliseconds allowed per request, including redirects and body reads. Defaults to 15,000. */

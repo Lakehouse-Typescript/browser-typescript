@@ -1,3 +1,4 @@
+import { visualBox } from "./compositor.js"
 import { shadows } from "./paint-style.js"
 import { textOverhang } from "./paint-text.js"
 import type { Box, TextRun, Viewport } from "./types.js"
@@ -19,14 +20,28 @@ export function visibility(viewport: Viewport, scrollX: number, scrollY: number,
 
   function visible(node: Box | TextRun, clip: Clip, fixed: boolean): boolean {
     const { style } = node
+    // The filter renderer computes a cropped source that includes offscreen
+    // pixels whose blur or shadow can reach this viewport.
+    if (node.kind === "box" && node.filter) return true
     fixed ||= node.kind === "box" && style.position === "fixed" && !node.fixedToAncestor
-    const x = node.x - (fixed ? 0 : scrollX),
-      y = node.y - (fixed ? 0 : scrollY)
-    const right = x + node.width,
-      bottom = y + node.height
+    const rect = visualBox(node)
+    const x = rect.x - (fixed ? 0 : scrollX),
+      y = rect.y - (fixed ? 0 : scrollY)
+    const right = x + rect.width,
+      bottom = y + rect.height
     const outsideX = x > clip.right + guard || right < clip.left - guard
     const outsideY = y > clip.bottom + guard || bottom < clip.top - guard
     if (!outsideX && !outsideY) return true
+
+    // Under an affine transform local shadow offsets, text overhang and
+    // single-axis overflow can project along either screen axis.
+    if (
+      node.world &&
+      (node.kind === "text" ||
+        (style["box-shadow"] && style["box-shadow"] !== "none") ||
+        clips(style["overflow-x"] || style.overflow) !== clips(style["overflow-y"] || style.overflow))
+    )
+      return true
 
     // Line-height can be zero. Include overhanging glyphs and decorations,
     // and defer fallback fonts, unusual spacing and combining marks to Skia.
@@ -83,13 +98,15 @@ export function visibility(viewport: Viewport, scrollX: number, scrollY: number,
     const cx = clips(box.style["overflow-x"] || box.style.overflow)
     const cy = clips(box.style["overflow-y"] || box.style.overflow)
     if (!cx && !cy) return clip
-    const x = box.x - (fixed ? 0 : scrollX),
-      y = box.y - (fixed ? 0 : scrollY)
+    if (box.world && cx !== cy) return clip
+    const rect = visualBox(box)
+    const x = rect.x - (fixed ? 0 : scrollX),
+      y = rect.y - (fixed ? 0 : scrollY)
     return {
       left: cx ? Math.max(clip.left, x - guard) : clip.left,
       top: cy ? Math.max(clip.top, y - guard) : clip.top,
-      right: cx ? Math.min(clip.right, x + box.width + guard) : clip.right,
-      bottom: cy ? Math.min(clip.bottom, y + box.height + guard) : clip.bottom,
+      right: cx ? Math.min(clip.right, x + rect.width + guard) : clip.right,
+      bottom: cy ? Math.min(clip.bottom, y + rect.height + guard) : clip.bottom,
     }
   }
 

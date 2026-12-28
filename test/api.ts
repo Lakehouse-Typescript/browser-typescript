@@ -2,6 +2,10 @@ import {
   Browser,
   Page,
   render,
+  renderPDF,
+  type PDFOptions,
+  type AnimationHandle,
+  type TextLayoutOptions,
   type AssetError,
   type BrowserOptions,
   type Cascade,
@@ -33,8 +37,30 @@ const html = `<!doctype html><title>Travel notes</title>
 const viewport: Viewport = { width: 240, height: 120 }
 const resources: ResourceOptions = { subresources: "none" }
 const javaScript: JavaScriptOptions = { timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 }
+const textLayout: TextLayoutOptions = "native"
+const pdf: PDFOptions = { format: "A4", margin: 24, media: "print", fragmentation: true }
+export async function print(page: Page, source: string): Promise<Uint8Array[]> {
+  return Promise.all([page.pdf(pdf), renderPDF(source, { ...pdf, textLayout, canvas: true })])
+}
+export const advanced: BrowserOptions = {
+  advancedRendering: true,
+  filters: true,
+  fontLoading: true,
+  fragmentation: true,
+}
+export const graphics: BrowserOptions = { graphics: true, compositor: true, svg: true, animations: true }
+export function animate(page: Page): AnimationHandle[] {
+  const handle: AnimationHandle = page.animate("main", [{ opacity: 0 }, { opacity: 1 }], {
+    duration: 1000,
+    fill: "both",
+  })
+  handle.effect.updateTiming({ delay: 100 })
+  page.seek(200)
+  page.screenshot({ time: page.currentTime })
+  return page.getAnimations("main")
+}
 const renderer: Renderer = "native"
-const options: BrowserOptions = { ...resources, viewport, historyLimit: 4, javaScript, renderer }
+const options: BrowserOptions = { ...resources, viewport, historyLimit: 4, javaScript, renderer, textLayout }
 const content: ContentOptions = { url: "https://example.test/travel/" }
 const screenshot: ScreenshotOptions = { scale: 2, renderer }
 // A native screenshot override works even when the optional peer is absent.

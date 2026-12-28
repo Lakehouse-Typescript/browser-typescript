@@ -1,0 +1,218 @@
+<div class="wrap">
+  <div class="ins-heading">
+    <div>
+      <p class="ins-kicker">Bernese Oberland &nbsp; / &nbsp; 3 days</p>
+      <h1>Trip insights</h1>
+    </div>
+    <div class="ins-actions">
+      <button
+        type="button"
+        class="ins-button"
+        id="ins-edit-budget"
+        aria-controls="ins-budget-form"
+        aria-expanded="false"
+      >
+        Edit budget
+      </button>
+      <button
+        type="button"
+        class="ins-button ins-primary"
+        id="ins-add"
+        aria-controls="ins-expense-form"
+        aria-expanded="false"
+      >
+        + Add expense
+      </button>
+    </div>
+  </div>
+  <form class="ins-editor" id="ins-budget-form" novalidate hidden>
+    <label
+      >Trip budget (CHF)
+      <input id="ins-budget-input" type="text" inputmode="decimal" autocomplete="off" required />
+    </label>
+    <div class="ins-actions">
+      <button type="submit" class="ins-button ins-primary" id="ins-save-budget">Save budget</button>
+      <button type="button" class="ins-button" data-ins-close>Cancel</button>
+    </div>
+  </form>
+  <form class="ins-editor" id="ins-expense-form" novalidate hidden>
+    <h2 id="ins-form-title">Add expense</h2>
+    <div class="ins-fields">
+      <label class="ins-name-field"
+        >Expense name
+        <input
+          id="ins-expense-name"
+          type="text"
+          maxlength="64"
+          placeholder="e.g. Lake ferry"
+          autocomplete="off"
+          required
+        />
+      </label>
+      <label
+        >Amount (CHF)
+        <input
+          id="ins-expense-amount"
+          type="text"
+          inputmode="decimal"
+          placeholder="0.00"
+          autocomplete="off"
+          required
+        />
+      </label>
+      <label
+        >Day
+        <select id="ins-expense-day">
+          <option value="1">Day 1</option>
+          <option value="2">Day 2</option>
+          <option value="3">Day 3</option>
+        </select>
+      </label>
+      <label class="ins-category-field"
+        >Category
+        <select id="ins-expense-category">
+          <option value="stay">Lodging</option>
+          <option value="food">Food &amp; drink</option>
+          <option value="transit">Transport</option>
+          <option value="activity">Activities</option>
+          <option value="shop">Shopping</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+    </div>
+    <div class="ins-editor-foot">
+      <div class="ins-actions">
+        <button type="submit" id="ins-save-expense" class="ins-button ins-primary">Save expense</button>
+        <button type="button" class="ins-button" data-ins-close>Cancel</button>
+      </div>
+      <button type="button" class="ins-link ins-remove" id="ins-remove" hidden>Remove expense</button>
+    </div>
+  </form>
+  <div class="ins-message" id="ins-message" role="status" aria-live="polite" hidden>
+    <span id="ins-message-text"></span>
+    <button type="button" class="ins-link" id="ins-undo" hidden>Undo</button>
+  </div>
+
+  <div class="ins-summary" aria-label="Trip budget">
+    <svg
+      class="ins-alps"
+      xmlns="http://www.w3.org/2000/svg"
+      width="510"
+      height="200"
+      viewBox="0 0 510 200"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="ins-sky" x2="0" y2="1">
+          <stop stop-color="#82b5a6" />
+          <stop offset="1" stop-color="#ffe8bd" />
+        </linearGradient>
+        <linearGradient id="ins-haze">
+          <stop stop-color="#123f35" />
+          <stop offset="1" stop-color="#123f35" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path d="M0 0H510V200H0Z" fill="url(#ins-sky)" />
+      <circle cx="396" cy="53" r="30" fill="#ffe1a3" />
+      <path
+        fill="#f9eed2"
+        d="M291 38h63l-16-3-11-5-6 1-7 4-12 1zM413 70h71l-19-4-9-5-11 3-7 4zM92 48h80l-20-4-12-6-12 5-15 1z"
+      />
+      <path
+        fill="#6b9a8c"
+        d="M0 106 108 35l49 49 38-15 35 30 77-24 30-21 34 31 28-5 25 22 44-17 42-21v136H0Z"
+      />
+      <path
+        fill="#436e66"
+        d="M79 153 177 77l20 2 24-25 17 5 38-42 12 10 7 14 11 7 10 18 24 12 37 43 62-38 29 21 42-23v119H79Z"
+      />
+      <path
+        fill="#f4efd8"
+        d="m177 77 20 2 24-25 17 5 38-42 12 10 7 14 11 7 10 18 24 12 15 18-30-14-19-21-10-4-8-13-7-5 9 26-16-11-8 9 2-17-40 41 2-19-19 21 4-16-13 12-14-5z"
+      />
+      <path
+        fill="#96b6a3"
+        d="m232 97 36-51-14 38 22-17-19 37-65 38zM280 37l8 7 8 13 10 4 19 21-17-7-6 8-2-17-12-9z"
+      />
+      <path fill="#356153" d="m100 98 68-4 57 34 55-41 53 22 42-13 65 34 70-41v111H100Z" />
+      <path fill="#204f43" d="m510 81-77 32-32 17-35 8-41 14H190l-38-36L0 89v111h510Z" />
+      <path fill="#9fc9b8" d="M88 142h301l-46 17 8 9-7 32H88Z" />
+      <path fill="#e6dcbb" d="M244 146h121l-46 3zm-29 10h54l-32 2zm65 10h46l-25 2zm-76 14h92l-42 2z" />
+      <path
+        fill="#143f35"
+        d="m0 60 81 32 33 22 24 8 45 24 35 13 49 35 32 6H0ZM510 117l-30 15-36 8-48 21-56 9-78 30h248Z"
+      />
+      <path
+        fill="#0c332c"
+        d="m461 152 14-24h-7l12-22h-6l11-25 11 25h-6l11 22h-6l15 24h-22v8h-6v-8zm-50 15 11-22h-6l10-18h-4l8-17 8 17h-4l9 18h-5l13 22h-19v8h-4v-8zm-29 15 7-15h-4l8-15h-4l7-14 7 14h-3l7 15h-4l9 15zm-214-18 10-18h-6l10-18h-4l8-18 8 18h-4l10 18h-6l11 18z"
+      />
+      <path fill="#0c332c" d="M292 200l84-22 72-22 62-8v52Z" />
+      <path d="M0 0H195V200H0Z" fill="url(#ins-haze)" />
+    </svg>
+    <div class="ins-summary-copy">
+      <p class="ins-total-caption">Total trip cost</p>
+      <div class="ins-numbers">
+        <strong id="ins-total">CHF 0</strong>
+        <span id="ins-limit"></span>
+      </div>
+      <div
+        class="ins-meter"
+        role="meter"
+        id="ins-meter"
+        aria-label="Trip budget used"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <div id="ins-progress"></div>
+      </div>
+      <div class="ins-meter-labels">
+        <span id="ins-left"></span>
+        <span id="ins-percent"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="ins-board">
+    <div class="ins-panel">
+      <div class="ins-panel-head">
+        <h2>Daily costs</h2>
+        <span class="ins-muted" id="ins-average"></span>
+      </div>
+      <div class="ins-chart" role="group" aria-label="Filter expenses by day">
+        <div class="ins-scale" aria-hidden="true" id="ins-scale"></div>
+        <div class="ins-plot">
+          <canvas id="ins-chart" width="1008" height="288" aria-hidden="true"></canvas>
+          <div id="ins-days"></div>
+        </div>
+      </div>
+    </div>
+    <div class="ins-panel">
+      <div class="ins-panel-head">
+        <h2>By category</h2>
+        <span class="ins-muted" id="ins-day-label">All days</span>
+      </div>
+      <div id="ins-categories" role="group" aria-label="Filter expenses by category"></div>
+    </div>
+  </div>
+
+  <div class="ins-ledger">
+    <div class="ins-ledger-head">
+      <div class="ins-ledger-title">
+        <h2>Expenses</h2>
+        <span id="ins-count"></span>
+      </div>
+      <div class="ins-ledger-meta">
+        <button type="button" class="ins-link" id="ins-clear" hidden>Clear filters</button>
+        <strong id="ins-subtotal"></strong>
+      </div>
+    </div>
+    <div id="ins-ledger-filter" class="ins-muted" hidden></div>
+    <div id="ins-rows" role="list" aria-label="Trip expenses"></div>
+    <div class="ins-empty" id="ins-empty" hidden>
+      <h3>No expenses here yet</h3>
+      <p id="ins-empty-note"></p>
+      <button class="ins-button" type="button" id="ins-empty-add">+ Add expense</button>
+    </div>
+  </div>
+</div>

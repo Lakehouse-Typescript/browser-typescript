@@ -116,7 +116,7 @@ export function userAgent(element: Element) {
 
 export function hints(element: Element) {
   let result = ""
-  if (/^(?:img|video|canvas|iframe|svg|table|td|th|col|input)$/.test(element.localName)) {
+  if (/^(?:img|video|iframe|svg|table|td|th|col|input)$/.test(element.localName)) {
     for (const name of ["width", "height"]) {
       const attr = element.getAttribute(name)?.trim()
       if (attr && /^\d+(?:\.\d+)?%?$/.test(attr))

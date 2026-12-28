@@ -229,3 +229,38 @@ test("an empty grid reserves explicit rows and gaps before its first item appear
   p.query("section").innerHTML = "<div>First</div>"
   assert.equal(p.boundingBox("footer").y, 112)
 })
+
+test("a positioned nowrap label expands past its anchor and keeps its text centered", async (t) => {
+  const p = await page(
+    t,
+    "<main><span>Harder Kulm</span></main><aside>Harder Kulm</aside>",
+    "main{position:relative;width:42px;margin-left:100px}span,aside{white-space:nowrap;padding:0 5px}span{position:absolute;left:50%;transform:translateX(-50%)}aside{width:max-content}",
+  )
+  const label = p.boundingBox("span")
+  assert.ok(label.width > 42)
+  assert.equal(label.width, p.boundingBox("aside").width)
+  assert.equal(label.x + label.width / 2, 121)
+})
+test("absolute shrink-to-fit respects one inset, natural minimums and explicit widths", async (t) => {
+  const p = await page(
+    t,
+    '<main><div id="left">Alpha beta gamma delta</div><div id="right">Alpha beta gamma delta</div><div id="long">Wayfinding</div><div id="reference">Wayfinding</div><div id="explicit">Alpha beta gamma delta</div></main>',
+    "main{position:relative;width:200px}div{position:absolute;padding:0 5px;margin:0 2px}#left{left:50%}#right{right:100px}#long{right:190px}#reference{width:max-content}#explicit{left:50%;width:60%}",
+  )
+  assert.equal(p.boundingBox("#left").width, 96)
+  assert.equal(p.boundingBox("#right").width, 96)
+  assert.equal(p.boundingBox("#long").width, p.boundingBox("#reference").width)
+  assert.equal(p.boundingBox("#explicit").width, 130)
+})
+
+test("a small icon contributes its displayed size to an auto-sized flex toolbar button", async (t) => {
+  const p = await page(
+    t,
+    '<main><button><canvas width="24" height="24"></canvas><b>Filters</b></button></main>',
+    "main,button{display:flex;gap:9px}button{padding:0;border:0;white-space:nowrap}canvas{width:18px;height:18px}",
+  )
+  const label = p.boundingBox("b").width
+  assert.equal(p.boundingBox("button").width, 18 + 9 + label)
+  p.query("canvas").style.width = "30px"
+  assert.equal(p.boundingBox("button").width, 30 + 9 + label)
+})

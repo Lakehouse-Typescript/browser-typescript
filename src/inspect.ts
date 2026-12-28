@@ -37,8 +37,15 @@ function containingBlock(
   trace: LayoutTrace,
 ): LayoutInfo["containingBlock"] {
   const parent = parents.findLast((box) => {
-    if (style.position === "fixed") return !!box.translation
-    if (style.position === "absolute") return !!box.translation || box.style.position !== "static"
+    if (style.position === "fixed")
+      return !!box.transform || !!box.translation || !!(box.filter && box.element.parentElement)
+    if (style.position === "absolute")
+      return (
+        !!box.transform ||
+        !!box.translation ||
+        !!(box.filter && box.element.parentElement) ||
+        box.style.position !== "static"
+      )
     return box.style.display !== "inline" && box.style.display !== "table-row"
   })
   if (!parent) {
@@ -118,14 +125,24 @@ function inspectLayout(view: View, element: Element, style: Style, parents: Box[
   }
   layout.formattingContext = context(element, style)
   layout.participation = participation(style, parents.at(-1))
+  if (first.transform) {
+    const { a, b, c, d, e, f } = first.transform
+    layout.transform = { a, b, c, d, e, f }
+  }
   if (first.translation) layout.translation = { ...first.translation }
   const trace = new LayoutTrace(element)
   if (layout.formattingContext !== "inline" && style.display !== "table-row") {
     // Reuse the exact cascade and loaded assets. A private map isolates the
     // temporary anonymous items created for text in flex/grid containers.
-    new Layout(view.viewport, new Map(styles), view.assets.images, trace).render(
-      view.document.documentElement,
-    )
+    new Layout(
+      view.viewport,
+      new Map(styles),
+      view.assets.images,
+      trace,
+      view.transformFor,
+      view.fragmentation,
+      view.filters,
+    ).render(view.document.documentElement)
     layout.width = trace.width ?? null
     layout.height = trace.height ?? null
     if (trace.flex) layout.flex = trace.flex

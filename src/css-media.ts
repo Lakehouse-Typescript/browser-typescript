@@ -55,7 +55,12 @@ function compare(a: number, op: string, b: number) {
 }
 
 /** Media queries use the initial font size, even when html specifies a different font. */
-export function matchesMedia(query: string, viewport: Viewport, document: Document): boolean {
+export function matchesMedia(
+  query: string,
+  viewport: Viewport,
+  document: Document,
+  medium: "screen" | "print" = "screen",
+): boolean {
   const features: Record<string, number> = {
     width: viewport.width,
     height: viewport.height,
@@ -84,7 +89,7 @@ export function matchesMedia(query: string, viewport: Viewport, document: Docume
     if (tokens[0] === "not") return !condition(tokens.slice(1).join(" "), depth + 1)
     if (tokens.length !== 1) return false
     const token = tokens[0]
-    if (token === "all" || token === "screen") return true
+    if (token === "all" || token === medium) return true
     if (!token.startsWith("(") || !token.endsWith(")")) return false
     const body = token.slice(1, -1).trim()
     if (body.startsWith("(") || body.startsWith("not ")) return condition(body, depth + 1)

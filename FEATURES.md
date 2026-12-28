@@ -25,9 +25,10 @@ Enable `javaScript: true` for classic scripts, HTML event handlers and `page.eva
 
 - **Execution** starts on the fully parsed document after asset loading. Inline and external classic scripts run in source order, with external `defer` scripts last. `async` sources use the same deterministic order as ordinary scripts. The runtime dispatches readiness and load events. Modules, dynamic script loading and incremental parsing are outside this subset.
 - **DOM access** includes queries, node creation and edits, attributes, classes, datasets, inline and computed styles, form values, rectangles, hit testing, media queries, scrolling and event listeners. Use the host page API for navigation, submission and asset refresh. The guest receives browser-facing operations through a data bridge. The host retains control of filesystem access and network requests.
+- **Web Storage** provides `localStorage` per browser and origin and `sessionStorage` per tab and origin. Both support named properties, methods and key enumeration on HTTP and HTTPS pages. Each in-memory area holds up to 5,000,000 UTF-16 code units across keys and values. A standalone page owns both stores. See [state across reloads](GUIDE.md#keep-state-across-reloads).
 - **Scheduling** includes promises, microtasks, timers and animation frame callbacks. Navigation pauses the old document’s timers, and history restoration resumes them. Closing the document releases its runtime. Pending evaluations reject when their document becomes inactive.
 - **Limits** default to `javaScript: { timeoutMs: 1000, memoryLimitBytes: 33554432 }`. The timeout applies per script, evaluation or event turn and to pending evaluation promises. The heap budget applies to QuickJS per document. DOM work, image decoding and other host allocations use host resources. Use a restricted transport and process isolation for untrusted inputs.
-- **Capacity** includes up to 256 startup scripts, 256 concurrent timers, 4,096 listener registrations and 50,000 distinct node handles per document lifetime. Each turn has a budget of 40,000 bridge messages and 8 MiB of serialized data. Diagnostics retain the first 100 script errors and the latest 100 console messages.
+- **Capacity** includes up to 256 startup scripts, 256 concurrent timers and frame callbacks, 2,048 animation handles, 4,096 listener registrations and 50,000 distinct node handles per document lifetime. Each turn has a budget of 40,000 bridge messages and 8 MiB of serialized data. Diagnostics retain the first 100 script errors and the latest 100 console messages.
 
 ## Inspect and interact
 
@@ -58,33 +59,60 @@ All measurements use CSS pixels. DOM `getBoundingClientRect()`, `getClientRects(
 
 ## Screenshot output
 
-`page.screenshot({ fullPage, scale, background, renderer })` returns a PNG as a `Uint8Array`. The default captures the viewport at scale 1 over white. Use `background: "transparent"` for an alpha canvas, `scale: 2` for double pixel density or `fullPage: true` for the whole scrollable document. Full-page capture preserves the layout viewport and positions fixed boxes at the top of the image.
+`page.screenshot({ fullPage, scale, background, renderer, time })` returns a PNG as a `Uint8Array`. The default captures the viewport at scale 1 over white. Use `background: "transparent"` for an alpha canvas, `scale: 2` for double pixel density or `fullPage: true` for the whole scrollable document. Full-page capture preserves the layout viewport and positions fixed boxes at the top of the image.
 
-[Choose a renderer](GUIDE.md#choose-a-renderer) to switch between native canvas and the optional `skia-typescript` peer. The maximum output is 32,768 pixels on either axis and 33,554,432 pixels in total. The engine draws with Liberation Sans, Serif and Mono in regular, bold, italic and bold italic. Font aliases map common Arial, Helvetica, Times, Georgia and Courier stacks to the bundled faces. Missing glyphs use platform fallback.
+[Choose a renderer](GUIDE.md#choose-a-renderer) to switch between native canvas and the optional `skia-typescript` peer. The maximum output is 32,768 pixels on either axis and 33,554,432 pixels in total. The engine draws with Liberation Sans, Serif and Mono in regular, bold, italic and bold italic. Font aliases map common Arial, Helvetica, Times, Georgia and Courier stacks to the bundled faces. The default native text path can use platform fallback.
+
+Each active layout can retain one encoded capture of up to 1 MiB. Repeating an unchanged capture returns an independent copy. Scroll, scale, background, renderer, document changes and live canvas draws participate in capture reuse. Text measurements use bounded per-font caches, and a repeated search returns fresh result objects.
+
+## Canvas, text and print
+
+[Build the optional rendering packages](GUIDE.md#build-the-rendering-packages) and choose the features for each page.
+
+- **Canvas 2D** supports paths, fills, strokes, gradients, patterns, transforms, clipping, text, image copies and pixel access. Host code can use `toBlob()` and `toDataURL()` for PNG export. Page scripts can use `toDataURL()`. Each canvas supports up to 32,768 pixels per side and 33,554,432 pixels total. The document budget is 67,108,864 pixels. Script pixel transfers allow up to 262,144 pixels at a time.
+- **Text layout** supports OpenType shaping, kerning, bidirectional runs, Unicode break opportunities and local fallback fonts. The same outlines drive the native and TypeScript PNG paths.
+- **PDF** supports print and screen media, selectable text, subset fonts, vector shapes and gradients, embedded images, internal destinations and web links. Fixed paper sizes use width fitting and vertical page breaks. The PDF painter uses vector shadow silhouettes and per-operation opacity.
+
+## Transforms, SVG and animation
+
+[Enable graphics](GUIDE.md#capture-an-animation) as a group or select individual features.
+
+- **Compositor** resolves nested translations, rotations, scales, skews, 2D matrices and transform origins in CSS pixels. Client rectangles describe the enclosing axis-aligned bounds. Hit testing maps a point into the local box and checks its rounded clips. Offset dimensions keep their original layout sizes.
+- **SVG** draws self-contained paths, shapes, text outlines, gradients, groups, local references and clipping paths. Inline paint attributes and sampled CSS fills and strokes update with the page. Each SVG participates in HTML hit testing as one replaced element. The loader retains validated vector artwork. Native PNG capture and Canvas 2D request pixels on demand at the required size. Skia and PDF replay the drawing, with a bounded raster fallback for complex PDF effects.
+- **Animation** samples CSS keyframes and script-created replacement effects on a document clock. Timing includes delays, easing, steps, iteration counts, direction, fill modes and playback rate. Samples can affect layout, color, opacity and transforms. Each seek delivers one frame of callbacks. Print and screen share the selected time.
+
+## Filters, web fonts and fragmentation
+
+[Print the coastal journal](GUIDE.md#print-a-coastal-journal) to see the three features together.
+
+- **CSS filters** apply `blur`, `brightness`, `contrast`, `drop-shadow`, `grayscale`, `hue-rotate`, `invert`, `opacity`, `saturate` and `sepia` in order. The painter groups the element with its descendants and applies opacity after filtering. Each group supports up to 16 Mi pixels, with 32 Mi pixels across active groups. PDF embeds each filtered group as an image and retains link targets. Other text and vector artwork use their usual PDF paths. Canvas 2D also accepts filter functions through `ctx.filter` with its optional filter dependency installed.
+- **Web fonts** resolve TTF, OTF, WOFF and WOFF2 sources against the originating stylesheet, including imports and redirects. The loader considers family, style, weight, stretch, Unicode ranges and active media. Variable fonts use their original axis settings. The read-only `document.fonts` view provides iteration, `ready`, `check()` and `load()` after asset collection. The browser collects up to 128 rules and 32 sources per rule with four concurrent loads. Decoding supports 16 MiB per font and 32 MiB per document, subject to the page asset budget.
+- **Columns and pagination** support `column-count`, `column-width`, gaps, rules, balanced or sequential fill, right-to-left placement and full-width spans. Use `getClientRects()` to read each fragment. Fixed paper honors forced breaks, left and right sheets, keep preferences, widows and orphans. Line minima default to two. Larger objects can continue across fixed sheets. The browser allows up to 4,096 columns per set and 1,000 sheets per PDF.
 
 ## Rendering scope
 
 - **CSS** covers inline, embedded, linked and imported styles, selector specificity, important declarations, source order, inheritance, custom properties, nested rules, nested cascade layers and common feature and viewport queries. Lengths include percentages, font and viewport units, absolute units and CSS math.
-- **Flow** covers horizontal block and inline layout, box sizing, min/max dimensions, centered blocks, adjoining margins, text wrapping, preformatted text, simple lists and relative, absolute and fixed positioning. CSS translations support `translate`, `translateX`, `translateY` and zero-depth `translate3d` with lengths and percentages.
+- **Flow** covers horizontal block and inline layout, box sizing, min/max dimensions, centered blocks, adjoining margins, text wrapping, preformatted text, simple lists and relative, absolute, fixed and sticky positioning. Shrink-to-fit boxes respect unbreakable text and the available space between insets. CSS translations support `translate`, `translateX`, `translateY` and zero-depth `translate3d` with lengths and percentages.
+- **Sticky positioning** follows viewport scrolling on both axes, including nested sticky boxes, flex items and grid items. Containing blocks constrain travel and overflow ancestors establish local scrollports. Viewport paint, text positions, client rectangles and hit tests move together. Full-page captures start at the scroll origin and PDF uses normal flow.
 - **Flex** covers rows, columns, reverse directions, order, gaps, wrapping, growth, shrinking, automatic margins and common alignment modes.
 - **Grid** covers explicit columns and rows, automatic row flow, line numbers, spans, fixed and fractional tracks, repeat, auto-fit, auto-fill and common minmax patterns.
 - **Tables** cover row groups, column sizing, cell padding, spacing, column spans and captions.
 - **Painting** covers backgrounds, linear gradients, borders, rounded corners, overflow clips, shadows, opacity groups, text decorations, raster images, self-contained SVG, object fitting and common form controls.
 
-The comparison fixtures focus on horizontal layout and static painting. Complex writing systems, floats, rotation and scaling, named grid areas, row-spanning table cells, nested browsing contexts, external web fonts, animation, audio and video playback are outside this release’s scope. Platform text rasterizers can produce small differences in glyph edges.
+The comparison fixtures cover horizontal layout, static painting and five sampled frames of a moving scene. The rendering suite adds multilingual text, interactive charts and paginated print. Glyph edges can vary with the rasterizer.
 
 ## Loading and limits
 
 The loader accepts HTTP, HTTPS, data URLs and explicitly rooted local files. It displays HTML, XHTML, plain text, JSON and supported images. The CLI uses the input file’s real parent directory as its local root. For library use, set `fileRoot` and pass a file URL to `goto`. Local paths are checked after symbolic link resolution.
 
-| Option          | Default         | Purpose                                                                                                                                                                                                   |
-| --------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fetch`         | Node.js fetch   | Inject an HTTP transport. The loader passes a URL and request options including manual redirects and a signal.                                                                                            |
-| `subresources`  | `"same-origin"` | Allow same-origin linked CSS, images and enabled scripts, embedded data and local siblings under the file root. Choose `"none"` for inline content alone or `"all"` to allow cross-origin HTTP resources. |
-| `timeout`       | 15,000 ms       | Per-request deadline including redirects and body reads.                                                                                                                                                  |
-| `maxBytes`      | 8 MiB           | Response size limit after decompression.                                                                                                                                                                  |
-| `maxAssets`     | 128             | Unique asset jobs per document, including stylesheet imports and inline SVG.                                                                                                                              |
-| `maxAssetBytes` | 32 MiB          | Combined asset byte budget.                                                                                                                                                                               |
+| Option          | Default         | Purpose                                                                                                                                                                                                                      |
+| --------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch`         | Node.js fetch   | Inject an HTTP transport. The loader passes a URL and request options including manual redirects and a signal.                                                                                                               |
+| `subresources`  | `"same-origin"` | Allow same-origin linked CSS, images, enabled web fonts and enabled scripts, embedded data and local siblings under the file root. Choose `"none"` for inline content alone or `"all"` to allow cross-origin HTTP resources. |
+| `timeout`       | 15,000 ms       | Per-request deadline including redirects and body reads.                                                                                                                                                                     |
+| `maxBytes`      | 8 MiB           | Response size limit after decompression.                                                                                                                                                                                     |
+| `maxAssets`     | 128             | Unique asset jobs per document, including stylesheet imports and inline SVG.                                                                                                                                                 |
+| `maxAssetBytes` | 32 MiB          | Combined asset byte budget.                                                                                                                                                                                                  |
 
 The loader follows up to ten redirects, processes up to six asset jobs at once and limits CSS import depth to eight. Each decoded image fits within 16,384 pixels per side and 16,777,216 pixels total. The combined image budget is 33,554,432 pixels. Failed assets are recorded in `page.errors`, and the page continues rendering.
 

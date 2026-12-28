@@ -4,12 +4,13 @@ import { dirname } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { realpath, writeFile } from "node:fs/promises"
 import { Page } from "./browser.js"
-import type { Renderer } from "./public.js"
+import type { Renderer, PDFOptions } from "./public.js"
 import type { ResourceOptions } from "./resource-options.js"
 
 const help =
   "Usage: browser-ts <command> <file | URL | -> [output] [options]\n" +
   "\n" +
+  "  pdf          Write a searchable PDF to output (or - for stdout)\n" +
   "  render       Write a PNG screenshot to output (or - for stdout)\n" +
   "  inspect      Print page information and matching element boxes as JSON\n" +
   "  evaluate     Run --expression in an isolated page and print the JSON result\n" +
@@ -19,6 +20,20 @@ const help =
   "\n" +
   "  --width, -w <px>        Viewport width (1280)\n" +
   "  --height, -h <px>       Viewport height (720)\n" +
+  "  --format <paper>        PDF paper size (document, A4 or Letter)\n" +
+  "  --margin <points>       PDF margin on every side (0)\n" +
+  "  --media <type>          PDF CSS medium (print or screen)\n" +
+  "  --text-layout <name>    native (default) or text-layout-typescript\n" +
+  "  --canvas                Enable canvas-typescript on HTML canvases\n" +
+  "  --advanced-rendering    Enable filters, web fonts and fragmentation\n" +
+  "  --filters               Apply CSS filters to element groups\n" +
+  "  --font-loading          Load CSS @font-face resources\n" +
+  "  --fragmentation         Lay out columns and paginated print content\n" +
+  "  --graphics              Enable 2D transforms, SVG and animations\n" +
+  "  --compositor            Enable CSS 2D transforms and transformed hit tests\n" +
+  "  --svg                   Use svg-typescript for vector images\n" +
+  "  --animations            Enable the animation timeline\n" +
+  "  --time <ms>             Seek animations before output\n" +
   "  --scale <number>        PNG pixel ratio (1)\n" +
   "  --full-page             Capture scrollable content\n" +
   "  --background <color>    Canvas color (white)\n" +
@@ -55,6 +70,20 @@ async function main() {
       expression: { type: "string" },
       property: { type: "string", multiple: true },
       renderer: { type: "string" },
+      canvas: { type: "boolean" },
+      graphics: { type: "boolean" },
+      "advanced-rendering": { type: "boolean" },
+      filters: { type: "boolean" },
+      "font-loading": { type: "boolean" },
+      fragmentation: { type: "boolean" },
+      compositor: { type: "boolean" },
+      svg: { type: "boolean" },
+      animations: { type: "boolean" },
+      time: { type: "string" },
+      "text-layout": { type: "string" },
+      format: { type: "string" },
+      margin: { type: "string" },
+      media: { type: "string" },
       "script-timeout": { type: "string" },
       width: { type: "string", short: "w" },
       height: { type: "string", short: "h" },
@@ -72,10 +101,11 @@ async function main() {
     process.stdout.write(help)
     return
   }
-  if (!["render", "inspect", "text", "links", "html", "evaluate"].includes(command))
+  if (!["pdf", "render", "inspect", "text", "links", "html", "evaluate"].includes(command))
     throw new Error("Unknown command " + command)
-  if (!input || positionals.length !== (command === "render" ? 3 : 2))
-    throw new Error("Expected " + command + " <input>" + (command === "render" ? " <output>" : ""))
+  const writesFile = command === "render" || command === "pdf"
+  if (!input || positionals.length !== (writesFile ? 3 : 2))
+    throw new Error("Expected " + command + " <input>" + (writesFile ? " <output>" : ""))
   if (values.selector && !["text", "inspect"].includes(command))
     throw new Error("--selector applies to inspect and text")
   if (command !== "inspect" && (values.explain || values.property))
@@ -86,7 +116,14 @@ async function main() {
   if (values["script-timeout"] && !enableScripts)
     throw new Error("Use --script-timeout with --javascript or evaluate")
   if (values.base && input !== "-") throw new Error("--base applies to stdin")
-  if (command !== "render" && (values.scale || values.background || values["full-page"] || values.renderer))
+  if (
+    command !== "pdf" &&
+    (values.format !== undefined || values.margin !== undefined || values.media !== undefined)
+  )
+    throw new Error("Paper and media options apply to pdf")
+  if (!writesFile && values.background !== undefined)
+    throw new Error("--background applies to render and pdf")
+  if (command !== "render" && (values.scale || values["full-page"] || values.renderer))
     throw new Error("Image options apply to render")
   const url =
     input === "-" ? undefined : /^[a-z][\w+.-]*:/i.test(input) ? new URL(input) : pathToFileURL(input)
@@ -96,17 +133,39 @@ async function main() {
     viewport: { width: Number(values.width ?? 1280), height: Number(values.height ?? 720) },
     javaScript: enableScripts ? { timeoutMs: Number(values["script-timeout"] ?? 1000) } : false,
     renderer: values.renderer as Renderer | undefined,
+    canvas: values.canvas,
+    graphics: values.graphics,
+    advancedRendering: values["advanced-rendering"],
+    filters: values.filters,
+    fontLoading: values["font-loading"],
+    fragmentation: values.fragmentation,
+    compositor: values.compositor,
+    svg: values.svg,
+    animations: values.time !== undefined || values.animations,
+    textLayout: values["text-layout"] as "native" | "text-layout-typescript" | undefined,
     subresources: values.assets as ResourceOptions["subresources"],
     timeout: Number(values.timeout ?? 15000),
     fileRoot,
   })
   try {
     const navigation = url ? await page.goto(url) : await page.setContent(await stdin(), { url: values.base })
+    if (values.time !== undefined) page.seek(Number(values.time))
     const report = (value: unknown) => console.log(JSON.stringify(value, null, 2))
     switch (command) {
       case "evaluate":
         report((await page.evaluate(values.expression!)) ?? null)
         break
+      case "pdf": {
+        const pdf = await page.pdf({
+          format: values.format as PDFOptions["format"],
+          media: values.media as PDFOptions["media"],
+          margin: Number(values.margin ?? 0),
+          background: values.background,
+        })
+        if (output === "-") process.stdout.write(pdf)
+        else await writeFile(output, pdf)
+        break
+      }
       case "render": {
         const png = page.screenshot({
           scale: Number(values.scale ?? 1),

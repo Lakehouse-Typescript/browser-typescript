@@ -1,3 +1,7 @@
+import { installStorage } from "./storage.js"
+import { fontsBootstrap } from "./script-fonts.js"
+import { animationBootstrap } from "./script-animation.js"
+import { canvasBootstrap } from "./script-canvas.js"
 import { getQuickJS, type QuickJSContext, type QuickJSHandle } from "quickjs-emscripten"
 import { ScriptDOM } from "./script-dom.js"
 import { installWindow } from "./script-window.js"
@@ -58,6 +62,7 @@ export class Scripts {
   readonly #serialize: QuickJSHandle
   readonly #timeout: number
   readonly #timers = new Map<number, Timer>()
+  readonly #frames = new Set<number>()
   readonly #pending = new Set<Evaluation>()
   readonly #started = performance.now()
   #deadline = Infinity
@@ -87,9 +92,14 @@ export class Scripts {
     context.runtime.setMemoryLimit(options.memoryLimitBytes)
     context.runtime.setMaxStackSize(512 * 1024)
     context.runtime.setInterruptHandler(() => this.#closed || performance.now() >= this.#deadline)
-    const install = this.#take(
-      context.evalCode("(" + installWindow.toString() + ")", "browser-window.js", { type: "global" }),
-    )
+    const bootstrap = "(" + installWindow.toString() + ")"
+    const storage = "(" + installStorage.toString() + ")"
+    const canvas = view.canvasEnabled ? canvasBootstrap() : "undefined"
+    const animations = view.animations ? animationBootstrap() : "undefined"
+    const fonts = view.fontLoading ? fontsBootstrap() : "undefined"
+    const source =
+      "bridge=>" + bootstrap + "(bridge," + storage + "," + canvas + "," + animations + "," + fonts + ")"
+    const install = this.#take(context.evalCode(source, "browser-window.js", { type: "global" }))
     const bridge = context.newFunction("DOM", (payload) => {
       try {
         if (context.typeof(payload) !== "string") throw new TypeError("Expected a message")
@@ -152,8 +162,10 @@ export class Scripts {
   #request(op: string, id: number, args: unknown[]) {
     const [a, b, c] = args
     switch (op) {
+      case "storage":
+        return this.#view.storage.request(a, b, c, args[3])
       case "now":
-        return performance.now() - this.#started
+        return this.#view.animations?.currentTime ?? performance.now() - this.#started
       case "report":
         this.#report(new Error(String(a)))
         return
@@ -164,7 +176,11 @@ export class Scripts {
         return
       }
       case "schedule": {
-        if (this.#timers.size >= 256) throw new RangeError("Script timer limit reached")
+        if (this.#timers.size + this.#frames.size >= 256) throw new RangeError("Script timer limit reached")
+        if (args[3] && this.#view.animations) {
+          this.#frames.add(Number(a))
+          return
+        }
         const delay = Math.max(c ? 4 : 0, Math.min(2147483647, Number(b) || 0))
         const timer = { delay, remaining: delay, due: 0, repeat: !!c }
         const key = Number(a)
@@ -174,12 +190,18 @@ export class Scripts {
       }
       case "clear": {
         const key = Number(a)
+        this.#frames.delete(key)
         clearTimeout(this.#timers.get(key)?.handle)
         this.#timers.delete(key)
         return
       }
       default:
         return this.#dom.run(op, id, args)
+    }
+  }
+  frame(time: number) {
+    for (const key of [...this.#frames]) {
+      if (this.#frames.delete(key)) this.#notify({ timer: key, time })
     }
   }
   #arm(key: number, timer: Timer) {
@@ -370,6 +392,7 @@ export class Scripts {
     this.#closed = true
     for (const timer of this.#timers.values()) clearTimeout(timer.handle)
     this.#timers.clear()
+    this.#frames.clear()
     this.#cancelPending("Document is closed")
     this.#dom.close()
     if (!this.#depth) this.#dispose()

@@ -31,6 +31,8 @@ const inherited: Style = {
   "white-space": "normal",
   "text-shadow": "none",
   "text-indent": "0px",
+  orphans: "2",
+  widows: "2",
   "word-break": "normal",
   "overflow-wrap": "normal",
   "list-style-type": "disc",
@@ -209,8 +211,9 @@ export function computeStyles(
   viewport: Viewport,
   sheets: ReadonlyMap<Element, string> = new Map(),
   trace?: CascadeRecorder,
+  medium: "screen" | "print" = "screen",
 ): Map<Element, Style> {
-  const rules = cascade(document, viewport, sheets, trace?.path)
+  const rules = cascade(document, viewport, sheets, trace?.path, medium)
   const expand = expander(document)
   const styles = new Map<Element, Style>()
   const defaultSize = new WeakSet<Style>([rootParent])

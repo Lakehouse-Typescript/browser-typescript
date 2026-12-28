@@ -1,4 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
+import type { StorageAreas } from "./storage.js"
 import { JSDOM, VirtualConsole } from "jsdom"
 import {
   scriptOptions,
@@ -7,13 +8,23 @@ import {
   type ScriptSource,
   type ConsoleMessage,
 } from "./script-options.js"
+import { printPDF } from "./pdf.js"
 import { inspect } from "./inspect.js"
 import type { Inspection, InspectOptions } from "./inspect-types.js"
 import { activate, fill } from "./interaction.js"
 import { Resources } from "./resources.js"
 import { dimensions, View } from "./view.js"
 import type { AssetError, ResourceOptions } from "./resource-options.js"
-import type { Rect, Viewport, ScreenshotOptions, TextMatch, Renderer } from "./public.js"
+import type {
+  AnimationHandle,
+  Rect,
+  Viewport,
+  ScreenshotOptions,
+  TextMatch,
+  Renderer,
+  PDFOptions,
+  TextLayoutOptions,
+} from "./public.js"
 import type { Style } from "./css-length.js"
 
 export interface BrowserOptions extends ResourceOptions {
@@ -21,6 +32,17 @@ export interface BrowserOptions extends ResourceOptions {
   historyLimit?: number
   javaScript?: boolean | JavaScriptOptions
   renderer?: Renderer
+  /** Enable the compositor, SVG engine and animation timeline as a group. */
+  graphics?: boolean
+  /** Enable filters, CSS font loading and fragmentation together. */
+  advancedRendering?: boolean
+  filters?: boolean
+  fragmentation?: boolean
+  compositor?: boolean
+  svg?: boolean
+  animations?: boolean
+  canvas?: boolean
+  textLayout?: TextLayoutOptions
 }
 export interface NavigationOptions {
   signal?: AbortSignal
@@ -45,16 +67,47 @@ interface Entry extends Navigation {
   y: number
 }
 interface Session {
+  localStorage: StorageAreas
   viewport: Viewport
   resources: Resources
   historyLimit: number
   javaScript?: Required<JavaScriptOptions>
   renderer: Renderer
+  filters: boolean
+  fontLoading: boolean
+  fragmentation: boolean
+  compositor: boolean
+  animations: boolean
+  canvas: boolean
+  textLayout?: TextLayoutOptions
   pages: Set<Page>
   closed: boolean
 }
 function session(options: BrowserOptions): Session {
   const { viewport = { width: 1280, height: 720 }, historyLimit = 32 } = options
+  for (const name of [
+    "canvas",
+    "graphics",
+    "compositor",
+    "svg",
+    "animations",
+    "advancedRendering",
+    "filters",
+    "fontLoading",
+    "fragmentation",
+  ] as const)
+    if (options[name] !== undefined && typeof options[name] !== "boolean")
+      throw new TypeError("Expected " + name + " to be a boolean")
+  const graphics = options.graphics ?? false
+  const advanced = options.advancedRendering ?? false
+  const fontLoading = options.fontLoading ?? advanced
+  if (
+    options.textLayout !== undefined &&
+    options.textLayout !== "native" &&
+    options.textLayout !== "text-layout-typescript" &&
+    (!options.textLayout || typeof options.textLayout !== "object" || Array.isArray(options.textLayout))
+  )
+    throw new TypeError("Expected native, text-layout-typescript or font options")
   if (!Number.isSafeInteger(historyLimit) || historyLimit < 1)
     throw new RangeError("Expected a positive integer historyLimit")
   if (
@@ -65,10 +118,18 @@ function session(options: BrowserOptions): Session {
     throw new TypeError("Expected renderer to be native or skia-typescript")
   return {
     javaScript: scriptOptions(options.javaScript),
+    filters: options.filters ?? advanced,
+    fontLoading,
+    fragmentation: options.fragmentation ?? advanced,
+    compositor: options.compositor ?? graphics,
+    animations: options.animations ?? graphics,
+    canvas: options.canvas ?? false,
+    textLayout: options.textLayout,
     renderer: options.renderer ?? "native",
     viewport: dimensions(viewport),
     historyLimit,
-    resources: new Resources(options),
+    resources: new Resources({ ...options, fontLoading }, options.svg ?? graphics),
+    localStorage: new Map(),
     pages: new Set(),
     closed: false,
   }
@@ -102,6 +163,7 @@ export class Browser {
     const context = sessions.get(this)!
     context.closed = true
     for (const page of context.pages) page.close()
+    context.localStorage.clear()
   }
   [Symbol.dispose]() {
     this.close()
@@ -144,6 +206,8 @@ function createDOM(input: string | Uint8Array, url: string, contentType: string,
 
 export class Page {
   readonly #session: Session
+  readonly #sessionStorage: StorageAreas = new Map()
+  readonly #standalone: boolean
   #history: Entry[] = []
   #index = 0
   #initial = true
@@ -154,6 +218,7 @@ export class Page {
   constructor(options: BrowserOptions | Browser = {}) {
     const context = options instanceof Browser ? sessions.get(options)! : session(options)
     if (context.closed) throw new Error("Browser is closed")
+    this.#standalone = !(options instanceof Browser)
     this.#session = context
     this.#viewport = context.viewport
     context.pages.add(this)
@@ -176,7 +241,7 @@ export class Page {
       url: "about:blank",
       status: 200,
       contentType: "text/html",
-      view: new View(dom, this.#viewport, blank()),
+      view: new View(dom, this.#viewport, blank(), this.#session, this.#sessionStorage),
       x: 0,
       y: 0,
     })
@@ -243,6 +308,7 @@ export class Page {
   #save() {
     const entry = this.#active
     if (!entry) return
+    entry.view.clearCapture()
     entry.x = entry.view.x
     entry.y = entry.view.y
   }
@@ -293,7 +359,7 @@ export class Page {
       const sources = options ? new Map<Element, ScriptSource>() : undefined
       const assets = await resources.assets(dom.window.document, signal, sources)
       signal.throwIfAborted()
-      view = new View(dom, this.#viewport, assets)
+      view = new View(dom, this.#viewport, assets, this.#session, this.#sessionStorage)
       if (options && sources) {
         const scripts = await view.enableScripts(options)
         signal.throwIfAborted()
@@ -381,8 +447,7 @@ export class Page {
     const assets = await this.#session.resources.assets(view.document, signal)
     signal.throwIfAborted()
     view.observer.takeRecords()
-    view.assets = assets
-    view.invalidate()
+    view.replaceAssets(assets)
   }
   resize(viewport: Viewport) {
     const view = this.#view
@@ -442,7 +507,30 @@ export class Page {
   find(text: string): TextMatch[] {
     return this.#view.find(text)
   }
+  /** The document animation clock, in milliseconds. */
+  get currentTime() {
+    return this.#view.animations?.currentTime ?? 0
+  }
+  seek(timeMs: number) {
+    this.#view.seek(timeMs)
+  }
+  animate(
+    target: string | Element,
+    frames: Keyframe[] | PropertyIndexedKeyframes,
+    options?: number | KeyframeAnimationOptions,
+  ): AnimationHandle {
+    return this.#view.animate(this.#element(target), frames, options)
+  }
+  getAnimations(target?: string | Element): AnimationHandle[] {
+    return this.#view.getAnimations(target === undefined ? undefined : this.#element(target))
+  }
+  async pdf(options: PDFOptions = {}): Promise<Uint8Array> {
+    if (options.time !== undefined) this.seek(options.time)
+    return printPDF(this.#view, options)
+  }
+
   screenshot(options?: ScreenshotOptions): Uint8Array {
+    if (options?.time !== undefined) this.seek(options.time)
     return this.#view.screenshot({ ...options, renderer: options?.renderer ?? this.#session.renderer })
   }
 
@@ -483,6 +571,8 @@ export class Page {
     for (const entry of this.#history) entry.view.close()
     this.#history = []
     this.#session.pages.delete(this)
+    this.#sessionStorage.clear()
+    if (this.#standalone) this.#session.localStorage.clear()
   }
   [Symbol.dispose]() {
     this.close()
@@ -493,10 +583,29 @@ export async function render(
   html: string,
   options: BrowserOptions & ContentOptions & ScreenshotOptions = {},
 ): Promise<Uint8Array> {
-  const page = new Page(options)
+  const page = new Page({
+    ...options,
+    animations: options.animations ?? (options.time !== undefined ? true : undefined),
+  })
   try {
     await page.setContent(html, options)
     return page.screenshot(options)
+  } finally {
+    page.close()
+  }
+}
+
+export async function renderPDF(
+  html: string,
+  options: BrowserOptions & ContentOptions & PDFOptions = {},
+): Promise<Uint8Array> {
+  const page = new Page({
+    ...options,
+    animations: options.animations ?? (options.time !== undefined ? true : undefined),
+  })
+  try {
+    await page.setContent(html, options)
+    return await page.pdf(options)
   } finally {
     page.close()
   }
