@@ -3,12 +3,14 @@ import { filterLayers } from "./filters.js"
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from "@napi-rs/canvas"
 import { SkiaContext } from "./skia.js"
 import type { Renderer } from "./public.js"
-import { drawBox } from "./paint-box.js"
+import { clipOverflow, drawBox, paddingFrame } from "./paint-box.js"
 import { background } from "./paint-style.js"
 import { drawText } from "./paint-text.js"
 import { visibility, type Clip } from "./paint-visible.js"
-import type { Box, TextRun, Viewport } from "./types.js"
+import { paintOpacity, paintOrder } from "./stacking.js"
+import type { Box, Viewport } from "./types.js"
 
+export { paintOrder } from "./stacking.js"
 export { measure } from "./paint-text.js"
 
 export interface PaintOptions {
@@ -18,30 +20,6 @@ export interface PaintOptions {
   scrollY?: number
   scale?: number
   background?: string
-}
-
-// Layout is complete before hit testing and painting. A reflow constructs new
-// boxes, so neither caller has to invalidate the other one's ordering.
-const orders = new WeakMap<Box, readonly (Box | TextRun)[]>()
-
-export function paintOrder(box: Box): readonly (Box | TextRun)[] {
-  if (box.children.length < 2) return box.children
-  const cached = orders.get(box)
-  if (cached) return cached
-  const flexOrGrid = /(?:flex|grid)$/.test(box.style.display)
-  function level(item: Box | TextRun) {
-    if (item.kind === "text") return 0
-    const style = item.style
-    const positioned = style.position && style.position !== "static"
-    const z = Number(style["z-index"])
-    if ((positioned || flexOrGrid) && z) return z
-    return positioned || item.transform || item.translation || item.filter || Number(style.opacity) < 1
-      ? 0.5
-      : 0
-  }
-  const ordered = box.children.slice().sort((a, b) => level(a) - level(b))
-  orders.set(box, ordered)
-  return ordered
 }
 
 export function canvasBackground(root: Box) {
@@ -55,11 +33,6 @@ export function canvasBackground(root: Box) {
   return root.children.find(
     (child): child is Box => child.kind === "box" && child.element.localName === "body",
   )
-}
-
-export function paintOpacity(style: Box["style"]) {
-  const value = style.opacity?.endsWith("%") ? parseFloat(style.opacity) / 100 : Number(style.opacity ?? 1)
-  return value < 1 ? Math.max(0, value) : 1
 }
 
 export function paint(root: Box, viewport: Viewport, options: PaintOptions = {}): Uint8Array {
@@ -195,7 +168,13 @@ export function paintTo(
     for (const child of children) {
       if (area && !visible(child, area, fixed)) continue
       if (child.kind === "text") drawText(ctx, child, layoutViewport, density)
-      else render(ctx, child, fixed, depth, area, density)
+      else if (child.paintClips) {
+        ctx.save()
+        for (const ancestor of child.paintClips)
+          clipOverflow(ctx, ancestor, paddingFrame(ancestor, layoutViewport, density))
+        render(ctx, child, fixed, depth, area, density)
+        ctx.restore()
+      } else render(ctx, child, fixed, depth, area, density)
     }
   }
 

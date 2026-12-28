@@ -15,6 +15,61 @@ const viewports = [
   { width: 800, height: 360 },
 ]
 const cells = '<div id="one"></div><div id="two"></div><div id="three"></div>'
+// Reproduce overlapping layers across more than one hit-index group. Keep the
+// seed fixed so any failed coordinate can be replayed with the same markup.
+function overlappingLayers() {
+  let seed = 162345
+  function random(limit) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return (seed >>> 7) % limit
+  }
+  const pick = (...values) => values[random(values.length)]
+  const level = () => pick("auto", "auto", -4, -2, -1, 0, 1, 2, 3, 5)
+  const groups = Array.from({ length: 40 }, (_, i) => {
+    const left = random(640),
+      top = random(200)
+    const outer = pick(
+      "position:relative",
+      "position:absolute",
+      "position:absolute;isolation:isolate",
+      "position:relative;z-index:0",
+      "position:absolute;overflow:hidden",
+      "position:absolute;opacity:.8",
+      "position:relative;transform:translateX(6px)",
+      "position:relative;overflow:hidden",
+    )
+    const inner = pick(
+      "",
+      "position:relative",
+      "isolation:isolate",
+      "position:relative;z-index:" + level(),
+      "opacity:.5",
+      "position:relative;overflow:hidden",
+    )
+    const tiles = Array.from(
+      { length: 4 },
+      (_, j) =>
+        `<div id="tile${i}_${j}" style="left:${random(170) - 48}px;top:${random(80) - 24}px;z-index:${level()};
+      width:${30 + random(90)}px;height:${20 + random(45)}px"></div>`,
+    ).join("")
+    return `<article id="layer${i}" style="${outer};left:${left}px;top:${top}px">
+      <section id="inner${i}" style="${inner}">${tiles}</section></article>`
+  })
+  return {
+    name: "seeded overlapping layers",
+    html: groups.join(""),
+    css: `main { height:280px; position:relative; isolation:isolate; overflow:hidden }
+      article { width:130px; height:80px; margin-bottom:-80px; background:#bdcce0 }
+      section { width:105px; height:64px; background:#53748a }
+      div { position:absolute; background:#ee8d28 } div:nth-child(even) { background:#257861 }`,
+    points: ({ width }) =>
+      Array.from({ length: 5000 }, (_, i) => [
+        Math.floor((((i % 100) + 0.5) * width) / 100),
+        Math.floor(((Math.floor(i / 100) + 0.5) * 280) / 50),
+      ]),
+  }
+}
+
 const fixtures = [
   {
     name: "block sizing",
@@ -103,6 +158,55 @@ const fixtures = [
       #two { left: 30px; z-index: 2; opacity: 0 }
       #three { left: 0; transform: translateX(95px) }`,
   },
+  {
+    name: "negative layers and rounded overflow",
+    points: [
+      [20, 20],
+      [45, 45],
+      [85, 75],
+      [130, 50],
+      [195, 75],
+      [240, 75],
+      [290, 140],
+    ],
+    css: `main { position:relative; margin:20px; width:180px; height:110px; overflow:hidden; border-radius:24px }
+      div { position:absolute; top:0; width:140px; height:100px }
+      #one { left:0; z-index:-1 } #two { left:64px; z-index:-2 }
+      #three { left:105px; width:100px; z-index:1 }`,
+  },
+  ...["auto", "0"].map((zIndex) => ({
+    name: "nested layers with z-index " + zIndex,
+    html: '<div id="one"><div id="two"></div></div><div id="three"></div>',
+    css: `main { position:relative; margin:20px; width:270px; height:140px }
+      #one { position:relative; z-index:${zIndex}; width:150px; height:100px; border:4px solid #235 }
+      #two, #three { position:absolute; width:135px; height:80px }
+      #two { left:50px; top:12px; z-index:7 } #three { left:105px; top:38px; z-index:2 }`,
+  })),
+  {
+    name: "isolation and equal layers",
+    html: '<div id="one"></div><section id="group"><div id="two"></div><div id="three"></div></section>',
+    points: [
+      [30, 25],
+      [65, 35],
+      [100, 60],
+      [155, 60],
+      [220, 100],
+      [260, 150],
+    ],
+    css: `main { position:relative; margin:20px; width:270px; height:140px; isolation:isolate }
+      section { position:relative; width:150px; height:120px }
+      div { position:absolute; top:0; width:140px; height:100px }
+      #one { left:0; z-index:1 } #two { left:45px; z-index:1 }
+      #three { left:115px; z-index:-1 }`,
+  },
+  {
+    name: "translated padding boxes",
+    css: `main { margin:15px; width:300px; border:solid #333; border-width:2px 3px 4px 5px; padding:7px }
+      div { height:36px; width:150px; padding:4px 12px; border:3px solid #200 }
+      #one { box-sizing:border-box; transform:translate(20px, 4px) }
+      #two { width:60%; border-left-width:7px } #three { width:40.75px; height:20.5px }`,
+  },
+  overlappingLayers(),
   {
     name: "wrapped text",
     text: true,
@@ -193,6 +297,7 @@ function inkLines(pixels, viewport, rect) {
 const failures = []
 let runs = 0,
   boxes = 0,
+  metrics = 0,
   points = 0
 for (const engine of engines) {
   const browser = await engine.launch({ executablePath })
@@ -218,10 +323,23 @@ for (const engine of engines) {
             const expected = await reference.locator("[id]").evaluateAll((nodes) =>
               nodes.map((el) => {
                 const { x, y, width, height } = el.getBoundingClientRect()
-                return { id: el.id, rect: { x, y, width, height } }
+                const { clientWidth, clientHeight, clientLeft, clientTop } = el
+                return {
+                  id: el.id,
+                  rect: { x, y, width, height },
+                  client: { clientWidth, clientHeight, clientLeft, clientTop },
+                }
               }),
             )
-            for (const { id, rect } of expected) {
+            for (const { id, rect, client } of expected) {
+              if (engine === chromium) {
+                const element = page.query("#" + id)
+                for (const [key, value] of Object.entries(client)) {
+                  if (element[key] !== value)
+                    failures.push(`${label} #${id} ${key} ${element[key]} vs ${value}`)
+                  metrics++
+                }
+              }
               const actual = page.boundingBox("#" + id)
               boxes++
               for (const key of Object.keys(rect)) {
@@ -234,22 +352,30 @@ for (const engine of engines) {
             }
             if (engine === chromium) {
               const samples =
-                fixture.points ??
+                (typeof fixture.points === "function" ? fixture.points(viewport) : fixture.points) ??
                 expected.map(({ rect }) => [
                   Math.floor(rect.x + rect.width / 2),
                   Math.floor(rect.y + rect.height / 2),
                 ])
               const stacks = await reference.evaluate(
                 (samples) =>
-                  samples.map(([x, y]) =>
-                    document.elementsFromPoint(x, y).map((el) => el.id || el.localName),
-                  ),
+                  samples.map(([x, y]) => {
+                    const top = document.elementFromPoint(x, y)
+                    return {
+                      target: top?.id || top?.localName,
+                      stack: document.elementsFromPoint(x, y).map((el) => el.id || el.localName),
+                    }
+                  }),
                 samples,
               )
               for (const [i, [x, y]] of samples.entries()) {
                 const actual = page.hitTestAll(x, y).map((el) => el.id || el.localName)
-                if (JSON.stringify(actual) !== JSON.stringify(stacks[i]))
-                  failures.push(`${label} at (${x}, ${y}) ${actual} vs ${stacks[i]}`)
+                const top = page.hitTest(x, y)
+                const target = top?.id || top?.localName
+                if (target !== stacks[i].target)
+                  failures.push(`${label} target at (${x}, ${y}) ${target} vs ${stacks[i].target}`)
+                if (JSON.stringify(actual) !== JSON.stringify(stacks[i].stack))
+                  failures.push(`${label} at (${x}, ${y}) ${actual} vs ${stacks[i].stack}`)
                 points++
               }
             }
@@ -292,5 +418,7 @@ for (const engine of engines) {
     await browser.close()
   }
 }
-console.log(`${runs} screenshot, ${boxes} box and ${points} hit stack comparisons`)
-if (failures.length) throw new Error(failures.join("\n"))
+console.log(
+  `${runs} screenshot, ${boxes} box, ${metrics} client metric and ${points} hit target/stack comparisons`,
+)
+if (failures.length) throw new Error(`${failures.length} differences\n${failures.slice(0, 25).join("\n")}`)

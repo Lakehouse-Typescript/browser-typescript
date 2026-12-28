@@ -17,14 +17,15 @@ import { TextProfile } from "./text-layout.js"
 import type { Scripts } from "./scripts.js"
 import type { JavaScriptOptions } from "./script-options.js"
 import { installControlTracking } from "./control-changes.js"
-import { hitTest, clips } from "./hit.js"
+import { hitTest } from "./hit.js"
+import { clips } from "./stacking.js"
 import { installStyle } from "./dom-style.js"
-import { bounds, clamp } from "./geometry.js"
+import { auto, bounds, clamp, isReplaced } from "./geometry.js"
 import { Layout } from "./layout.js"
 import { stickyLayers } from "./sticky.js"
 import { TextIndex } from "./text-index.js"
 import { paint } from "./paint.js"
-import { computeStyles, installMedia, type Style } from "./style.js"
+import { computeStyles, installMedia, length, type Style } from "./style.js"
 import type { Box, TextRun, Viewport } from "./types.js"
 import type { Resources } from "./resources.js"
 import type { JSDOM } from "jsdom"
@@ -350,6 +351,31 @@ export class View {
         configurable: true,
         get(this: Element) {
           return Math.round(bounds(view.current.boxes.get(this) ?? [])?.[dimension] ?? 0)
+        },
+      })
+    }
+    for (const key of ["clientWidth", "clientHeight", "clientLeft", "clientTop"] as const) {
+      Object.defineProperty(window.Element.prototype, key, {
+        configurable: true,
+        get(this: Element) {
+          if (!this.isConnected) return 0
+          const size = key === "clientWidth" || key === "clientHeight"
+          const quirks = document.compatMode === "BackCompat"
+          if (size && this === (quirks ? document.body : document.documentElement))
+            return key === "clientWidth" ? view.viewport.width : view.viewport.height
+          const box = view.current.boxes.get(this)?.[0]
+          if (!box || (box.style.display === "inline" && !isReplaced(this))) return 0
+          const border = (side: string) =>
+            length(box.style["border-" + side + "-width"], box.width, box.style, view.viewport)
+          if (!size) return Math.round(border(key === "clientLeft" ? "left" : "top"))
+          const horizontal = key === "clientWidth"
+          const dimension = horizontal ? "width" : "height"
+          // In quirks mode the root's auto height fills at least the viewport.
+          let extent = box[dimension]
+          if (quirks && this === document.documentElement && !horizontal && auto(box.style.height))
+            extent = Math.max(extent, view.viewport.height)
+          const inset = horizontal ? border("left") + border("right") : border("top") + border("bottom")
+          return Math.max(0, Math.round(extent - inset))
         },
       })
     }

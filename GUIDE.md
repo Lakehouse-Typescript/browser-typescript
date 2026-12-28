@@ -422,7 +422,7 @@ npm run test:parity
 
 `npm test` builds, checks the public types and runs the local test suite. The package check installs the archive into a fresh project, compiles a strict TypeScript consumer, runs both CLI names and reproduces the example PNG. Run the [offline Web Platform Tests](WPT.md) separately for upstream reference images and DOM assertions. Use trusted checkouts for these local tests. The [browser comparison](scripts/parity.mjs) measures bounding boxes and pixel differences against Chromium, Firefox and WebKit at two viewport sizes. Playwright requires its platform libraries for this optional check.
 
-Run `npm run test:parity -- --chromium` to compare only against Playwright Chromium. To use an existing Chromium executable, run `npm run test:parity -- --chromium-path /path/to/chromium`. The Chromium checks also compare the order of elements under each sampled point.
+Run `npm run test:parity -- --chromium` to compare only against Playwright Chromium. To use an existing Chromium executable, run `npm run test:parity -- --chromium-path /path/to/chromium`. The Chromium checks also compare client dimensions and border insets, the top hit target and the complete stack of elements at each sampled point. A fixed seed generates 40 overlapping groups with 160 tiles. The test samples 5,000 points per viewport on this fixture.
 
 ### Verify the rendering packages
 

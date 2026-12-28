@@ -141,7 +141,8 @@ export function stickyLayers(root: Box, viewport: Viewport, transformFor?: Trans
       port = { ...content, layer }
     let moving = !!layer
     for (const child of node.children) if (visit(child, node, block, layer, port, tx, ty)) moving = true
-    if (moving && node.children.length > 1) indexed.push(node)
+    // A stacking context can gain painted siblings from deeper in the layout tree.
+    if (moving && node.children.length) indexed.push(node)
     return moving
   }
   visit(root, root, root.content)

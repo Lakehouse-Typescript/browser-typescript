@@ -325,3 +325,19 @@ test("elementsFromPoint returns fresh arrays of existing guest nodes and skips b
   })()`)
   assert.deepEqual(result, [true, "undefined", ["main", "body", "html"], true, 3, "body", true])
 })
+
+test("page scripts can read live client dimensions and border insets", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>
+    main{width:100px;height:30px;padding:4px 8px;border:solid;border-width:2px 3px 4px 5px}
+  </style><main></main>`)
+  assert.deepEqual(
+    await page.evaluate(`(() => {
+    const el = document.querySelector("main")
+    const before = [el.clientWidth, el.clientHeight, el.clientLeft, el.clientTop]
+    el.style.width = "84px"
+    return [...before, el.clientWidth, document.documentElement.clientWidth]
+  })()`),
+    [116, 38, 5, 2, 100, 1280],
+  )
+})

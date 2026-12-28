@@ -1,3 +1,4 @@
+import { clips } from "./stacking.js"
 import { Vector } from "./vector.js"
 import { columnRules } from "./fragmentation.js"
 import { canvasPixels } from "./dom-canvas.js"
@@ -65,19 +66,33 @@ function inset(rect: Frame, [top, right = top, bottom = top, left = right]: numb
 }
 
 // Use the same corner radii and border insets for hit testing and inspection as for painting.
-export function paddingFrame(box: Box, viewport: Viewport) {
-  return inset(
-    frame(box, viewport, 1),
-    sides.map((side) => length(box.style["border-" + side + "-width"], box.width, box.style, viewport)),
-  )
+export function paddingFrame(box: Box, viewport: Viewport, scale = 1) {
+  return inset(frame(box, viewport, scale), borderWidths(box, viewport))
 }
 
+function borderWidths(box: Box, viewport: Viewport) {
+  return sides.map((side) => length(box.style["border-" + side + "-width"], box.width, box.style, viewport))
+}
+
+// Reflow creates new boxes. Sticky scrolling can move an existing box, in
+// which case both the snapped edges and the fitted corner radii can change.
+const hitFrames = new WeakMap<Box, { x: number; y: number; outer: Frame; padding?: Frame }>()
 export function insideFrame(box: Box, viewport: Viewport, x: number, y: number, padding = false) {
-  const rect = padding ? paddingFrame(box, viewport) : frame(box, viewport, 1)
+  const clipX = !padding || clips(box, "x")
+  const clipY = !padding || clips(box, "y")
+  if (!clipX && !clipY) return true
+  let cached = hitFrames.get(box)
+  if (!cached || cached.x !== box.x || cached.y !== box.y) {
+    cached = { x: box.x, y: box.y, outer: frame(box, viewport, 1) }
+    hitFrames.set(box, cached)
+  }
+  const rect = padding ? (cached.padding ??= inset(cached.outer, borderWidths(box, viewport))) : cached.outer
   const dx = x - rect.x,
     dy = y - rect.y
-  if (dx < 0 || dy < 0 || dx >= rect.width || dy >= rect.height) return false
-  for (const [i, r] of rect.radii.entries()) {
+  if ((clipX && (dx < 0 || dx >= rect.width)) || (clipY && (dy < 0 || dy >= rect.height))) return false
+  if (!clipX || !clipY) return true
+  for (let i = 0; i < rect.radii.length; i++) {
+    const r = rect.radii[i]
     if (!r.x || !r.y) continue
     const u = i === 0 || i === 3 ? dx : rect.width - dx
     const v = i < 2 ? dy : rect.height - dy
@@ -368,9 +383,8 @@ function drawColumnRules(
 export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: number, propagated: boolean) {
   const { style, content } = box
   const control = /^(input|textarea|select)$/.test(box.element.localName)
-  const clips = (key: string) => /^(auto|hidden|scroll|clip)$/.test(style[key] || style.overflow)
-  const clipX = clips("overflow-x"),
-    clipY = clips("overflow-y")
+  const clipX = clips(box, "x"),
+    clipY = clips(box, "y")
   const hasBackground =
     !propagated &&
     ((style["background-color"] && style["background-color"] !== "transparent") ||
@@ -384,9 +398,7 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
   const rules = style["column-rule-style"] ? columnRules(box) : undefined
   if (!rules && !control && !image && !clipX && !clipY && !hasBackground && !shadow && !hasBorders) return
   const outer = frame(box, viewport, scale)
-  const widths = hasBorders
-    ? sides.map((side) => length(style[`border-${side}-width`], box.width, style, viewport))
-    : []
+  const widths = hasBorders ? borderWidths(box, viewport) : []
   const padding = hasBorders ? inset(outer, widths) : outer
   if (style.visibility !== "hidden" && style.visibility !== "collapse" && box.width > 0 && box.height > 0) {
     const inner =
@@ -442,6 +454,12 @@ export function drawBox(ctx: Context, box: Box, viewport: Viewport, scale: numbe
     clip(ctx, padding)
     return
   }
+  if (clipX || clipY) clipOverflow(ctx, box, padding)
+}
+
+export function clipOverflow(ctx: Context, box: Box, padding: Frame) {
+  const clipX = clips(box, "x"),
+    clipY = clips(box, "y")
   if (clipX && clipY) clip(ctx, padding)
   else if (clipX || clipY) {
     const view = localViewport(ctx)

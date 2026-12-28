@@ -58,6 +58,10 @@ Update text, attributes, inline declarations, style element text or control valu
 
 All measurements use CSS pixels. DOM `getBoundingClientRect()`, `getClientRects()`, `document.elementFromPoint()` and `document.elementsFromPoint()` use viewport coordinates. Add the scroll offsets to convert viewport points to document points.
 
+The host DOM and page scripts expose `clientWidth` and `clientHeight` for the untransformed padding box, rounded to whole CSS pixels. `clientLeft` and `clientTop` report the border insets. The viewport dimensions come from the document element in standards mode and the body in quirks mode. The renderer does not reserve space for scrollbars.
+
+Screenshots, hit testing and paint inspection share stacking order. A positioned ancestor with `z-index: auto` lets a child compete with outside layers. Use `z-index: 0` on a positioned ancestor or `isolation: isolate` to keep the child inside its own group. Negative layers stay above their stacking context’s background and can appear behind intervening ancestors.
+
 ## Screenshot output
 
 `page.screenshot({ fullPage, scale, background, renderer, time })` returns a PNG as a `Uint8Array`. The default captures the viewport at scale 1 over white. Use `background: "transparent"` for an alpha canvas, `scale: 2` for double pixel density or `fullPage: true` for the whole scrollable document. Full-page capture preserves the layout viewport and positions fixed boxes at the top of the image.

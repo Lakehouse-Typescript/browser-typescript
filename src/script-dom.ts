@@ -6,7 +6,7 @@ import type { View } from "./view.js"
 // Only primitives and document-local node numbers cross the WASM boundary.
 // A guest never receives a jsdom wrapper, a host callback, or a property path.
 const readable = new Set(
-  "nodeType nodeName nodeValue tagName localName id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI".split(
+  "nodeType nodeName nodeValue tagName localName id className textContent innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight clientWidth clientHeight clientLeft clientTop scrollWidth scrollHeight isConnected childElementCount URL baseURI".split(
     " ",
   ),
 )

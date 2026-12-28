@@ -419,7 +419,7 @@ export function installWindow(
       })
     }
   }
-  for (const name of "nodeType nodeName nodeValue tagName localName id className textContent innerText innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight scrollWidth scrollHeight isConnected childElementCount URL baseURI readyState".split(
+  for (const name of "nodeType nodeName nodeValue tagName localName id className textContent innerText innerHTML outerHTML value checked selected selectedIndex disabled hidden href src name type placeholder title alt width height htmlFor open required readOnly multiple offsetWidth offsetHeight clientWidth clientHeight clientLeft clientTop scrollWidth scrollHeight isConnected childElementCount URL baseURI readyState".split(
     " ",
   )) {
     Object.defineProperty(PageNode.prototype, name, {

@@ -1,11 +1,7 @@
 import { visualBox } from "./compositor.js"
 import { insideFrame } from "./paint-box.js"
-import { paintOrder } from "./paint.js"
+import { paintOrder } from "./stacking.js"
 import type { Box, Rect, TextRun, Viewport } from "./types.js"
-
-export function clips(box: Box, axis: string) {
-  return /^(auto|hidden|scroll|clip)$/.test(box.style["overflow-" + axis])
-}
 
 function contains(rect: Rect, x: number, y: number) {
   return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
@@ -40,7 +36,7 @@ function index(box: Box, children: readonly (Box | TextRun)[]) {
     area.top = Math.min(area.top, rect.y)
     area.right = Math.max(area.right, rect.x + rect.width)
     area.bottom = Math.max(area.bottom, rect.y + rect.height)
-    if (node.kind === "box") for (const child of node.children) extend(area, child)
+    if (node.kind === "box") for (const child of paintOrder(node)) extend(area, child)
   }
   for (let i = 0; i < children.length; i += groupSize) {
     const area = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
@@ -63,20 +59,24 @@ export function hitTest(
 ) {
   const docX = x + scrollX,
     docY = y + scrollY
-  function visit(box: Box): Element | null {
+  function visit(box: Box, parentX: number, parentY: number): Element | null {
     if (box.style.display === "none") return null
-    const anchored = fixed.has(box.element)
+    const anchored = fixed.size > 0 && fixed.has(box.element)
     if (box.inverse === null) return null
     let px = anchored ? x : docX,
       py = anchored ? y : docY
     if (box.inverse) ({ x: px, y: py } = box.inverse.mapPoint(px, py))
     const outsideX = px < box.x || px >= box.x + box.width
     const outsideY = py < box.y || py >= box.y + box.height
-    const clipX = clips(box, "x"),
-      clipY = clips(box, "y")
-    if ((outsideX && clipX) || (outsideY && clipY)) return null
-    if (box.children.length && !(clipX && clipY && !insideFrame(box, viewport, px, py, true))) {
-      const children = paintOrder(box)
+    const children = paintOrder(box)
+    if (!children.length && (outsideX || outsideY)) return null
+    // Skipped ancestors are in the parent context's coordinate space, before
+    // this box's own fixed positioning or transform.
+    if (box.paintClips) {
+      for (const ancestor of box.paintClips)
+        if (!insideFrame(ancestor, viewport, parentX, parentY, true)) return null
+    }
+    if (children.length && insideFrame(box, viewport, px, py, true)) {
       const ranges = children.length > groupSize ? index(box, children) : undefined
       for (let i = children.length - 1; i >= 0;) {
         const start = ranges ? i - (i % groupSize) : 0
@@ -89,7 +89,7 @@ export function hitTest(
         while (i >= start) {
           const child = children[i--]
           if (child.kind === "box") {
-            const found = visit(child)
+            const found = visit(child, px, py)
             if (found) return found
           } else if (
             // Only a single-target hit can resolve to a text run's owner
@@ -117,5 +117,5 @@ export function hitTest(
     }
     return null
   }
-  return visit(root)
+  return visit(root, docX, docY)
 }

@@ -30,6 +30,10 @@ export interface Box extends Positioned {
   /** Overflow of lines containing atomic inlines, relative to the content origin. */
   lineExtent?: Viewport
   children: (Box | TextRun)[]
+  /** Paint order can skip non-stacking layout ancestors, retaining their overflow clips. */
+  paintChildren?: (Box | TextRun)[]
+  paintAncestors?: Box[]
+  paintClips?: Box[]
   image?: ImageAsset
   filter?: FilterProgram
 }

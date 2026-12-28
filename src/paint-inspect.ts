@@ -1,10 +1,10 @@
 import { mapped } from "./compositor.js"
 import { bounds } from "./geometry.js"
-import { clips } from "./hit.js"
+import { clips, paintOpacity, paintOrder } from "./stacking.js"
 import type { Inspection } from "./inspect-types.js"
 import { describeElement } from "./layout-inspect.js"
 import { paddingFrame } from "./paint-box.js"
-import { canvasBackground, paintOpacity, paintOrder } from "./paint.js"
+import { canvasBackground } from "./paint.js"
 import type { Box, Rect } from "./types.js"
 import type { View } from "./view.js"
 
@@ -75,6 +75,7 @@ export function inspectPaint(
   // Count every node in the same traversal as paint(), independent of viewport
   // culling. Scrolling changes clipping and client rectangles, never tree order.
   const ancestors: Box[] = []
+  const effects: Box[] = []
   const path: number[] = []
   let parents: Box[] = []
   let order = 0
@@ -82,7 +83,7 @@ export function inspectPaint(
     if (box.element === element) {
       const clipList: Clip[] = []
       let effectiveOpacity = paint.opacity
-      for (const ancestor of ancestors) {
+      for (const ancestor of effects) {
         effectiveOpacity *= paintOpacity(ancestor.style)
         const clip = childClip(ancestor)
         if (clip) clipList.push(clip)
@@ -115,17 +116,25 @@ export function inspectPaint(
     order++
     if (!box.children.length || fragments.length === count) return
     ancestors.push(box)
+    effects.push(box)
     const children = paintOrder(box)
     for (let i = 0; i < children.length && fragments.length < count; i++) {
       const child = children[i]
       if (child.kind === "text") order++
       else {
         path.push(i)
+        const depth = ancestors.length,
+          clipDepth = effects.length
+        if (child.paintAncestors) ancestors.push(...child.paintAncestors)
+        if (child.paintClips) effects.push(...child.paintClips)
         visit(child)
+        ancestors.length = depth
+        effects.length = clipDepth
         path.pop()
       }
     }
     ancestors.pop()
+    effects.pop()
   }
   if (count) visit(root)
   paint.visibleRect = bounds(visible)

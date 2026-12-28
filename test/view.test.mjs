@@ -204,3 +204,29 @@ test("table cells and gaps target the table without adding row boxes", async (t)
   assert.deepEqual(stack(65), ["table", "body", "html"])
   assert.equal(page.hitTest(65, 20), page.query("table"))
 })
+
+test("client dimensions use the untransformed padding box and track reflow", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>
+    body{margin:0;height:440px} main{width:40.75px;height:30.5px;padding:5px;border:3px solid;transform:translateX(7px)}
+    span,canvas{padding:4px;border:2px solid}
+  </style><main><span>X</span><canvas width="20" height="20"></canvas></main>`)
+  const metrics = (el) => [el.clientWidth, el.clientHeight, el.clientLeft, el.clientTop]
+  const { documentElement, body } = page.document
+  const main = page.query("main")
+  assert.deepEqual(metrics(documentElement), [320, 160, 0, 0])
+  assert.deepEqual(metrics(body), [320, 440, 0, 0])
+  assert.deepEqual(metrics(main), [51, 41, 3, 3])
+  assert.deepEqual(metrics(page.query("span")), [0, 0, 0, 0])
+  assert.deepEqual(metrics(page.query("canvas")), [28, 28, 2, 2])
+  main.style.cssText = "width:50%;box-sizing:border-box;border-left-width:8px"
+  page.resize({ width: 220, height: 180 })
+  assert.deepEqual(metrics(documentElement), [220, 180, 0, 0])
+  assert.deepEqual(metrics(main), [99, 25, 8, 3])
+  main.style.display = "none"
+  assert.deepEqual(metrics(main), [0, 0, 0, 0])
+  main.remove()
+  assert.deepEqual(metrics(main), [0, 0, 0, 0])
+  await page.setContent("<style>body{margin:0;width:80px;height:320px;border:4px solid}</style>")
+  assert.deepEqual(metrics(page.document.body), [220, 180, 4, 4])
+})

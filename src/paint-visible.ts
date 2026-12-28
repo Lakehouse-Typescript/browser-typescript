@@ -1,3 +1,4 @@
+import { paintOrder } from "./stacking.js"
 import { visualBox } from "./compositor.js"
 import { shadows } from "./paint-style.js"
 import { textOverhang } from "./paint-text.js"
@@ -85,7 +86,7 @@ export function visibility(viewport: Viewport, scrollX: number, scrollY: number,
       return false
     // An absolutely positioned or overflowing child can be the only visible
     // part of an offscreen parent. Keep its clip and opacity group intact.
-    for (const child of node.children) {
+    for (const child of paintOrder(node)) {
       if (visible(child, clip, fixed)) {
         overflow.add(node)
         return true
