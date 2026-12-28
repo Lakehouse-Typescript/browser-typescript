@@ -1,0 +1,119 @@
+import {
+  Browser,
+  Page,
+  render,
+  type AssetError,
+  type BrowserOptions,
+  type Cascade,
+  type ConsoleMessage,
+  type ContentOptions,
+  type DeclarationSource,
+  type DeclarationTrace,
+  type Inspection,
+  type InspectOptions,
+  type JavaScriptOptions,
+  type Link,
+  type Navigation,
+  type NavigationOptions,
+  type PropertyTrace,
+  type Rect,
+  type Renderer,
+  type ResourceOptions,
+  type ScreenshotOptions,
+  type ScriptError,
+  type SizeTrace,
+  type Style,
+  type TextMatch,
+  type Viewport,
+} from "browser-typescript"
+
+const html = `<!doctype html><title>Travel notes</title>
+  <style>body {margin:0} main {width:50%;height:48px;background:#c8eff0}</style>
+  <main id="tile"><a href="#tile">Read the guide</a></main>`
+const viewport: Viewport = { width: 240, height: 120 }
+const resources: ResourceOptions = { subresources: "none" }
+const javaScript: JavaScriptOptions = { timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 }
+const renderer: Renderer = "native"
+const options: BrowserOptions = { ...resources, viewport, historyLimit: 4, javaScript, renderer }
+const content: ContentOptions = { url: "https://example.test/travel/" }
+const screenshot: ScreenshotOptions = { scale: 2, renderer }
+// A native screenshot override works even when the optional peer is absent.
+const browser = new Browser({ ...options, renderer: "skia-typescript" })
+
+try {
+  const page: Page = browser.newPage()
+  const navigation: Navigation = await page.setContent(html, content)
+  const document: Document = page.document
+  const tile = document.getElementById("tile")
+  if (!tile || page.query("main") !== tile) throw new Error("DOM selection failed")
+  const style: Style = page.style(tile)
+  const box: Rect | null = page.boundingBox(tile)
+  const links: Link[] = page.links()
+  const matches: TextMatch[] = page.find("Read")
+  const errors: readonly AssetError[] = page.errors
+  if (style.display !== "block" || !box || matches.length !== 1 || errors.length) {
+    throw new Error("Expected a visible block with one matching text run")
+  }
+  const text = page.text(tile)
+  const png: Uint8Array = page.screenshot(screenshot)
+  const standalone: Uint8Array = await render(html, { ...options, ...content, ...screenshot })
+  if (png.length !== standalone.length || !png.every((byte, index) => byte === standalone[index])) {
+    throw new Error("The standalone renderer and page screenshot differ")
+  }
+  const action: NavigationOptions = { signal: new AbortController().signal }
+  const clicked: Navigation | null = await page.click("a", action)
+  if (clicked?.url !== links[0]?.href || page.back()?.url !== navigation.url) {
+    throw new Error("Expected a fragment navigation and return")
+  }
+  const scripted =
+    html +
+    `<script>
+    console.log("script output")
+    document.querySelector("#tile").style.width = "75%"
+    document.querySelector("a").textContent = "Updated guide"
+  </script>`
+  await page.setContent(scripted, content)
+  const messages: readonly ConsoleMessage[] = page.consoleMessages
+  const scriptErrors: readonly ScriptError[] = page.scriptErrors
+  if (scriptErrors.length || messages[0]?.message !== "script output")
+    throw new Error("Unexpected script diagnostics")
+  const expression =
+    'Promise.resolve({title: document.title, width: document.querySelector("#tile").offsetWidth})'
+  const evaluated = await page.evaluate<{ title: string; width: number }>(expression)
+  const trace: InspectOptions = { properties: ["width", "height"] as const }
+  const inspection: Inspection = page.inspect("#tile", trace)
+  const cascade: Cascade = inspection.cascade
+  const width: PropertyTrace = cascade.width
+  const declaration: DeclarationTrace | null = width.winner
+  const source: DeclarationSource | undefined = declaration?.source
+  const size: SizeTrace | null = inspection.layout.width
+  if (
+    declaration?.origin !== "inline" ||
+    source?.url !== navigation.url ||
+    size?.used !== evaluated.width ||
+    inspection.paint.visibleRect?.width !== evaluated.width ||
+    evaluated.width !== 180
+  ) {
+    throw new Error("Expected script, cascade and painted width to agree")
+  }
+  const updatedPng = page.screenshot(screenshot)
+  console.log(
+    JSON.stringify({
+      html,
+      viewport,
+      navigation,
+      box,
+      links,
+      text,
+      png: Array.from(png),
+      scripted,
+      messages,
+      expression,
+      evaluated,
+      inspection,
+      updatedPng: Array.from(updatedPng),
+    }),
+  )
+} finally {
+  browser.close()
+}

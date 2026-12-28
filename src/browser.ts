@@ -1,0 +1,503 @@
+/// <reference lib="esnext.disposable" preserve="true" />
+import { JSDOM, VirtualConsole } from "jsdom"
+import {
+  scriptOptions,
+  type JavaScriptOptions,
+  type ScriptError,
+  type ScriptSource,
+  type ConsoleMessage,
+} from "./script-options.js"
+import { inspect } from "./inspect.js"
+import type { Inspection, InspectOptions } from "./inspect-types.js"
+import { activate, fill } from "./interaction.js"
+import { Resources } from "./resources.js"
+import { dimensions, View } from "./view.js"
+import type { AssetError, ResourceOptions } from "./resource-options.js"
+import type { Rect, Viewport, ScreenshotOptions, TextMatch, Renderer } from "./public.js"
+import type { Style } from "./css-length.js"
+
+export interface BrowserOptions extends ResourceOptions {
+  viewport?: Viewport
+  historyLimit?: number
+  javaScript?: boolean | JavaScriptOptions
+  renderer?: Renderer
+}
+export interface NavigationOptions {
+  signal?: AbortSignal
+  replace?: boolean
+}
+export interface ContentOptions extends NavigationOptions {
+  url?: string | URL
+}
+export interface Navigation {
+  url: string
+  status: number
+  contentType: string
+}
+export interface Link {
+  text: string
+  href: string
+}
+interface Entry extends Navigation {
+  source?: string
+  view: View
+  x: number
+  y: number
+}
+interface Session {
+  viewport: Viewport
+  resources: Resources
+  historyLimit: number
+  javaScript?: Required<JavaScriptOptions>
+  renderer: Renderer
+  pages: Set<Page>
+  closed: boolean
+}
+function session(options: BrowserOptions): Session {
+  const { viewport = { width: 1280, height: 720 }, historyLimit = 32 } = options
+  if (!Number.isSafeInteger(historyLimit) || historyLimit < 1)
+    throw new RangeError("Expected a positive integer historyLimit")
+  if (
+    options.renderer !== undefined &&
+    options.renderer !== "native" &&
+    options.renderer !== "skia-typescript"
+  )
+    throw new TypeError("Expected renderer to be native or skia-typescript")
+  return {
+    javaScript: scriptOptions(options.javaScript),
+    renderer: options.renderer ?? "native",
+    viewport: dimensions(viewport),
+    historyLimit,
+    resources: new Resources(options),
+    pages: new Set(),
+    closed: false,
+  }
+}
+const sessions = new WeakMap<Browser, Session>()
+
+export class Browser {
+  constructor(options: BrowserOptions = {}) {
+    sessions.set(this, session(options))
+  }
+  get pages(): readonly Page[] {
+    return [...sessions.get(this)!.pages]
+  }
+  get closed() {
+    return sessions.get(this)!.closed
+  }
+  newPage() {
+    return new Page(this)
+  }
+  async open(url: URL | string, options?: NavigationOptions) {
+    const page = this.newPage()
+    try {
+      await page.goto(url, options)
+      return page
+    } catch (error) {
+      page.close()
+      throw error
+    }
+  }
+  close() {
+    const context = sessions.get(this)!
+    context.closed = true
+    for (const page of context.pages) page.close()
+  }
+  [Symbol.dispose]() {
+    this.close()
+  }
+}
+
+function blank() {
+  return { images: new Map(), sheets: new Map(), errors: [] }
+}
+
+function createDOM(input: string | Uint8Array, url: string, contentType: string, resources: Resources) {
+  const options = {
+    url,
+    cookieJar: resources.jar,
+    virtualConsole: new VirtualConsole(),
+    pretendToBeVisual: true,
+  }
+  const mime = contentType.split(";")[0].trim().toLowerCase()
+  if (mime === "text/html" || !mime || mime === "application/xhtml+xml") {
+    return new JSDOM(input, { ...options, contentType: contentType || "text/html" })
+  }
+  const dom = new JSDOM("<!doctype html><body>", options)
+  const { document } = dom.window
+  if (mime.startsWith("text/") || mime === "application/json" || mime.endsWith("+json")) {
+    const pre = document.createElement("pre")
+    pre.style.whiteSpace = "pre-wrap"
+    const charset = /charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType)?.[1]
+    pre.textContent = typeof input === "string" ? input : new TextDecoder(charset).decode(input)
+    document.body.append(pre)
+  } else if (mime.startsWith("image/") && typeof input !== "string") {
+    const img = document.createElement("img")
+    img.src = "data:" + mime + ";base64," + Buffer.from(input).toString("base64")
+    document.body.append(img)
+  } else {
+    dom.window.close()
+    throw new TypeError("Unsupported document type " + mime)
+  }
+  return dom
+}
+
+export class Page {
+  readonly #session: Session
+  #history: Entry[] = []
+  #index = 0
+  #initial = true
+  #pending?: AbortController
+  #viewport: Viewport
+  #closed = false
+
+  constructor(options: BrowserOptions | Browser = {}) {
+    const context = options instanceof Browser ? sessions.get(options)! : session(options)
+    if (context.closed) throw new Error("Browser is closed")
+    this.#session = context
+    this.#viewport = context.viewport
+    context.pages.add(this)
+  }
+
+  get closed() {
+    return this.#closed
+  }
+  get #active() {
+    if (this.#closed) throw new Error("Page is closed")
+    return this.#history[this.#index]
+  }
+  get #entry() {
+    const active = this.#active
+    if (active) return active
+    // Opening a URL or setting content usually replaces the initial blank page
+    // before any caller needs its DOM.
+    const dom = createDOM("<!doctype html>", "about:blank", "text/html", this.#session.resources)
+    this.#history.push({
+      url: "about:blank",
+      status: 200,
+      contentType: "text/html",
+      view: new View(dom, this.#viewport, blank()),
+      x: 0,
+      y: 0,
+    })
+    return this.#history[0]
+  }
+  get #view() {
+    return this.#entry.view
+  }
+  get url() {
+    return this.#active?.url ?? "about:blank"
+  }
+  get status() {
+    return this.#active?.status ?? 200
+  }
+  get title() {
+    return this.document.title
+  }
+  get document(): Document {
+    return this.#view.document
+  }
+  get viewport(): Viewport {
+    return { ...this.#viewport }
+  }
+  get documentSize(): Viewport {
+    return { ...this.#view.current.size }
+  }
+  get scrollPosition() {
+    const view = this.#view
+    void view.current
+    return { x: view.x, y: view.y }
+  }
+  get errors(): readonly AssetError[] {
+    return this.#view.assets.errors.map((error) => ({ ...error }))
+  }
+  get scriptErrors(): readonly ScriptError[] {
+    return this.#view.scripts?.errors.map((error) => ({ ...error })) ?? []
+  }
+  get consoleMessages(): readonly ConsoleMessage[] {
+    return this.#view.scripts?.messages.map((entry) => ({ ...entry })) ?? []
+  }
+  async evaluate<T = unknown>(source: string): Promise<T> {
+    const view = this.#view
+    const options = this.#session.javaScript
+    if (!options) throw new Error("Enable javaScript to evaluate page code")
+    if (typeof source !== "string") throw new TypeError("Expected JavaScript source text")
+    const scripts = await view.enableScripts(options)
+    if (view !== this.#view) throw new Error("Document navigated")
+    return (await scripts.evaluate(source)) as T
+  }
+  get canGoBack() {
+    return this.#index > 0
+  }
+  get canGoForward() {
+    return this.#index + 1 < this.#history.length
+  }
+  get history(): readonly string[] {
+    return this.#initial && !this.#closed ? ["about:blank"] : this.#history.map((e) => e.url)
+  }
+
+  #info(): Navigation {
+    const { url, status, contentType } = this.#entry
+    return { url, status, contentType }
+  }
+  #save() {
+    const entry = this.#active
+    if (!entry) return
+    entry.x = entry.view.x
+    entry.y = entry.view.y
+  }
+  #commit(entry: Entry, replace = false) {
+    this.#save()
+    if (this.#active && this.#active.view !== entry.view) this.#active.view.scripts?.setActive(false)
+    const start = this.#index + (replace || this.#initial ? 0 : 1)
+    const drop = this.#history.splice(start, replace && !this.#initial ? 1 : this.#history.length, entry)
+    this.#initial = false
+    this.#index = start
+    if (this.#history.length > this.#session.historyLimit) {
+      drop.push(this.#history.shift()!)
+      this.#index--
+    }
+    const keep = new Set(this.#history.map((e) => e.view))
+    for (const old of drop) if (!keep.has(old.view)) old.view.close()
+  }
+  #start(external?: AbortSignal) {
+    if (this.#closed) throw new Error("Page is closed")
+    external?.throwIfAborted()
+    this.stop()
+    this.#pending = new AbortController()
+    return external ? AbortSignal.any([external, this.#pending.signal]) : this.#pending.signal
+  }
+  stop() {
+    this.#pending?.abort(new DOMException("Navigation interrupted", "AbortError"))
+    this.#pending = undefined
+  }
+
+  async #load(
+    url: URL,
+    options: NavigationOptions,
+    source?: string,
+    body?: URLSearchParams,
+    referrer?: string,
+  ): Promise<Navigation> {
+    const signal = this.#start(options.signal)
+    const resources = this.#session.resources
+    const result =
+      source !== undefined || url.href === "about:blank"
+        ? { bytes: source ?? "<!doctype html>", url: url.href, status: 200, contentType: "text/html" }
+        : await resources.load(url, { method: body ? "POST" : "GET", body, referrer, signal })
+    signal.throwIfAborted()
+    const dom = createDOM(result.bytes, result.url, result.contentType, resources)
+    let view: View | undefined
+    try {
+      const options = this.#session.javaScript
+      const sources = options ? new Map<Element, ScriptSource>() : undefined
+      const assets = await resources.assets(dom.window.document, signal, sources)
+      signal.throwIfAborted()
+      view = new View(dom, this.#viewport, assets)
+      if (options && sources) {
+        const scripts = await view.enableScripts(options)
+        signal.throwIfAborted()
+        scripts.load(sources, signal)
+        signal.throwIfAborted()
+      }
+      const hash = new URL(result.url).hash
+      if (hash) view.fragment(hash)
+    } catch (error) {
+      if (view) view.close()
+      else dom.window.close()
+      throw error
+    }
+    this.#commit(
+      {
+        url: result.url,
+        status: result.status,
+        contentType: result.contentType,
+        view,
+        source,
+        x: view.x,
+        y: view.y,
+      },
+      options.replace,
+    )
+    return this.#info()
+  }
+  async setContent(html: string, options: ContentOptions = {}): Promise<Navigation> {
+    return this.#load(new URL(options.url ?? "about:blank"), options, html)
+  }
+  async goto(target: URL | string, options: NavigationOptions = {}): Promise<Navigation> {
+    return this.#navigate(new URL(target, this.#active?.view.document.baseURI ?? "about:blank"), options)
+  }
+  async #navigate(url: URL, options: NavigationOptions, body?: URLSearchParams, referrer?: string) {
+    const current = new URL(this.url)
+    if (
+      !body &&
+      url.href.split("#")[0] === current.href.split("#")[0] &&
+      (url.href.includes("#") || current.hash)
+    ) {
+      this.#start(options.signal)
+      const view = this.#view
+      if (url.href !== this.url) this.#commit({ ...this.#entry, url: url.href }, options.replace)
+      this.#hash(view, url.href)
+      view.fragment(url.hash)
+      return this.#info()
+    }
+    return this.#load(url, options, undefined, body, referrer)
+  }
+  #hash(view: View, url: string) {
+    const oldURL = view.document.URL
+    if (oldURL === url) return
+    view.dom.reconfigure({ url })
+    view.invalidate()
+    const window = view.dom.window
+    window.dispatchEvent(new window.HashChangeEvent("hashchange", { oldURL, newURL: url }))
+  }
+  #traverse(offset: number) {
+    this.#save()
+    const target = this.#history[this.#index + offset]
+    if (!target) return null
+    this.stop()
+    if (this.#view !== target.view) {
+      this.#view.scripts?.setActive(false)
+      target.view.scripts?.setActive(true)
+    }
+    this.#index += offset
+    this.#hash(target.view, target.url)
+    target.view.resize(this.#viewport)
+    target.view.scroll(target.x, target.y)
+    return this.#info()
+  }
+  back() {
+    return this.#traverse(-1)
+  }
+  forward() {
+    return this.#traverse(1)
+  }
+  async reload(options: Pick<NavigationOptions, "signal"> = {}) {
+    return this.#load(new URL(this.url), { ...options, replace: true }, this.#entry.source)
+  }
+  async refreshAssets(options: Pick<NavigationOptions, "signal"> = {}) {
+    const view = this.#view
+    const signal = this.#start(options.signal)
+    const assets = await this.#session.resources.assets(view.document, signal)
+    signal.throwIfAborted()
+    view.observer.takeRecords()
+    view.assets = assets
+    view.invalidate()
+  }
+  resize(viewport: Viewport) {
+    const view = this.#view
+    this.#viewport = dimensions(viewport)
+    view.resize(this.#viewport)
+    view.scroll(view.x, view.y)
+  }
+  scrollTo(x: number, y: number) {
+    this.#view.scroll(x, y)
+  }
+  scrollIntoView(target: string | Element) {
+    const rect = this.boundingBox(target)
+    if (!rect) return false
+    const left = this.#view.x
+    const right = rect.x + rect.width - this.#viewport.width
+    this.scrollTo(rect.x < left ? rect.x : Math.max(left, Math.min(rect.x, right)), rect.y)
+    return true
+  }
+  content() {
+    return this.#view.dom.serialize()
+  }
+  query(selector: string) {
+    return this.document.querySelector(selector)
+  }
+  queryAll(selector: string) {
+    return Array.from(this.document.querySelectorAll(selector))
+  }
+  #element(target: string | Element) {
+    const el = typeof target === "string" ? this.query(target) : target
+    if (!el) throw new Error("No element matches " + target)
+    if (el.ownerDocument !== this.document || !el.isConnected)
+      throw new Error("Element is outside the current document")
+    return el
+  }
+  inspect(target: string | Element, options?: InspectOptions): Inspection {
+    return inspect(this.#view, this.#element(target), options)
+  }
+  style(target: string | Element): Style {
+    return { ...this.#view.current.styles.get(this.#element(target))! }
+  }
+  boundingBox(target: string | Element): Rect | null {
+    const element = typeof target === "string" ? this.query(target) : this.#element(target)
+    return element ? this.#view.rect(element) : null
+  }
+  hitTest(x: number, y: number) {
+    return this.#view.hit(x, y)
+  }
+  text(target?: string | Element) {
+    return this.#view.text(target === undefined ? this.document.documentElement : this.#element(target))
+  }
+  links(): Link[] {
+    return Array.from(this.document.links, (a) => ({
+      text: a.textContent.trim() || a.getAttribute("aria-label") || a.querySelector("img")?.alt || "",
+      href: a.href,
+    }))
+  }
+  find(text: string): TextMatch[] {
+    return this.#view.find(text)
+  }
+  screenshot(options?: ScreenshotOptions): Uint8Array {
+    return this.#view.screenshot({ ...options, renderer: options?.renderer ?? this.#session.renderer })
+  }
+
+  fill(target: string | Element, value: string) {
+    fill(this.#view, this.#element(target), value)
+  }
+  async #activate(
+    element: Element,
+    submit: boolean,
+    options: NavigationOptions,
+    point?: { x: number; y: number },
+  ) {
+    options.signal?.throwIfAborted()
+    const view = this.#view
+    const destination = activate(view, element, submit, point)
+    if (destination && this.#view === view)
+      return this.#navigate(destination.url, options, destination.body, this.url)
+    return null
+  }
+  async click(target: string | Element, options: NavigationOptions = {}) {
+    const element = this.#element(target)
+    if (!this.boundingBox(element) || this.style(element).visibility !== "visible")
+      throw new Error("Element is hidden")
+    return this.#activate(element, false, options)
+  }
+  async clickAt(x: number, y: number, options: NavigationOptions = {}) {
+    const element = this.hitTest(x, y)
+    return element ? this.#activate(element, false, options, { x, y }) : null
+  }
+  async submit(target: string | Element, options: NavigationOptions = {}) {
+    return this.#activate(this.#element(target), true, options)
+  }
+
+  close() {
+    if (this.#closed) return
+    this.stop()
+    this.#closed = true
+    for (const entry of this.#history) entry.view.close()
+    this.#history = []
+    this.#session.pages.delete(this)
+  }
+  [Symbol.dispose]() {
+    this.close()
+  }
+}
+
+export async function render(
+  html: string,
+  options: BrowserOptions & ContentOptions & ScreenshotOptions = {},
+): Promise<Uint8Array> {
+  const page = new Page(options)
+  try {
+    await page.setContent(html, options)
+    return page.screenshot(options)
+  } finally {
+    page.close()
+  }
+}

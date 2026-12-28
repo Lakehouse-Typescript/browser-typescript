@@ -1,0 +1,70 @@
+{
+  "name": "browser-typescript",
+  "version": "0.1.0",
+  "description": "An embeddable TypeScript browser for navigating HTML, inspecting layout and rendering PNG screenshots in Node.js.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "browser-ts": "./dist/cli.js",
+    "browser-typescript": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "fonts",
+    "examples",
+    "README.md",
+    "GUIDE.md",
+    "FEATURES.md",
+    "WPT.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "test:parity": "npm run build && node scripts/parity.mjs",
+    "test:wpt": "npm run build && node scripts/wpt.mjs",
+    "test:package": "node scripts/package.mjs",
+    "bench": "npm run build && node scripts/benchmark.mjs",
+    "demo": "npm run build && node examples/demo.mjs",
+    "format": "prettier --write src test scripts examples/*.mjs package.json tsconfig*.json *.md",
+    "prepack": "npm run build",
+    "demo:interactive": "npm run build && node examples/interactive.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": ">=1",
+    "image-size": ">=2",
+    "jsdom": ">=31",
+    "postcss": ">=8",
+    "postcss-selector-parser": ">=6",
+    "quickjs-emscripten": ">=0.29",
+    "specificity": ">=1"
+  },
+  "devDependencies": {
+    "@types/jsdom": ">=28",
+    "@types/node": ">=22",
+    "playwright": ">=1.50",
+    "prettier": ">=3",
+    "typescript": ">=5.9"
+  },
+  "peerDependencies": {
+    "skia-typescript": ">=0.1"
+  },
+  "peerDependenciesMeta": {
+    "skia-typescript": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,104 @@
+import { insideFrame } from "./paint-box.js"
+import { paintOrder } from "./paint.js"
+import type { Box, Rect, TextRun, Viewport } from "./types.js"
+
+export function clips(box: Box, axis: string) {
+  return /^(auto|hidden|scroll|clip)$/.test(box.style["overflow-" + axis])
+}
+
+function contains(rect: Rect, x: number, y: number) {
+  return x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
+}
+
+interface Extent {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+function includes(area: Extent, x: number, y: number) {
+  return x >= area.left && x < area.right && y >= area.top && y < area.bottom
+}
+
+// Index large sibling lists lazily in paint order. Include overflow descendants,
+// since a box can be hit well beyond its parent's border. Layout boxes are
+// replaced on reflow and the index never retains a discarded document.
+const groupSize = 32
+const groups = new WeakMap<Box, Extent[]>()
+function index(box: Box, children: readonly (Box | TextRun)[]) {
+  const cached = groups.get(box)
+  if (cached) return cached
+  const ranges: Extent[] = []
+  function extend(area: Extent, node: Box | TextRun) {
+    area.left = Math.min(area.left, node.x)
+    area.top = Math.min(area.top, node.y)
+    area.right = Math.max(area.right, node.x + node.width)
+    area.bottom = Math.max(area.bottom, node.y + node.height)
+    if (node.kind === "box") for (const child of node.children) extend(area, child)
+  }
+  for (let i = 0; i < children.length; i += groupSize) {
+    const area = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    for (let j = i; j < Math.min(i + groupSize, children.length); j++) extend(area, children[j])
+    ranges.push(area)
+  }
+  groups.set(box, ranges)
+  return ranges
+}
+
+export function hitTest(
+  root: Box,
+  fixed: Set<Element>,
+  viewport: Viewport,
+  x: number,
+  y: number,
+  scrollX: number,
+  scrollY: number,
+) {
+  const docX = x + scrollX,
+    docY = y + scrollY
+  function visit(box: Box): Element | null {
+    if (box.style.display === "none") return null
+    const anchored = fixed.has(box.element)
+    const px = anchored ? x : docX,
+      py = anchored ? y : docY
+    const outsideX = px < box.x || px >= box.x + box.width
+    const outsideY = py < box.y || py >= box.y + box.height
+    const clipX = clips(box, "x"),
+      clipY = clips(box, "y")
+    if ((outsideX && clipX) || (outsideY && clipY)) return null
+    if (box.children.length && !(clipX && clipY && !insideFrame(box, viewport, px, py, true))) {
+      const children = paintOrder(box)
+      const ranges = children.length > groupSize ? index(box, children) : undefined
+      for (let i = children.length - 1; i >= 0;) {
+        const start = ranges ? i - (i % groupSize) : 0
+        // The same group may contain both fixed and scrolling descendants.
+        const area = ranges?.[start / groupSize]
+        if (area && !includes(area, docX, docY) && (!fixed.size || !includes(area, x, y))) {
+          i = start - 1
+          continue
+        }
+        while (i >= start) {
+          const child = children[i--]
+          if (child.kind === "box") {
+            const found = visit(child)
+            if (found) return found
+          } else if (
+            contains(child, px, py) &&
+            child.style.visibility === "visible" &&
+            child.style["pointer-events"] !== "none"
+          )
+            return child.element
+        }
+      }
+    }
+    return !outsideX &&
+      !outsideY &&
+      insideFrame(box, viewport, px, py) &&
+      box.style.visibility === "visible" &&
+      box.style["pointer-events"] !== "none"
+      ? box.element
+      : null
+  }
+  return visit(root)
+}
