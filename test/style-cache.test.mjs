@@ -99,3 +99,61 @@ test("editing and reordering identical sheets still respects cascade layers", ()
   first.textContent = a
   deepEqual(result(), ["pink", "3px"])
 })
+
+test("simple and complex selectors tie in stylesheet order across edits and invalid lists", () => {
+  const { document } = new JSDOM(`<!doctype html><style>
+    .first { color:red; margin-left:1px }
+    [data-row] { color:blue; padding-left:2px }
+    .last { margin-left:3px; padding-left:4px }
+    .last, :unknown-pseudo { color:black !important }
+    #row { width:80px; padding-right:6px }
+    :is(#row) { width:90px }
+    div { height:12px }
+    DIV { height:14px }
+    .a\\:b { border:3px solid }
+  </style><div id=row class="last first last a:b" data-row></div><div id=row></div>`).window
+  const [first, second] = document.querySelectorAll("div")
+  const styles = computeStyles(document, viewport)
+  const style = styles.get(first)
+  equal(style.color, "blue")
+  equal(style["margin-left"], "3px")
+  equal(style["padding-left"], "4px")
+  equal(style["border-left-width"], "3px")
+  equal(style.width, "90px")
+  equal(styles.get(second).width, "90px")
+  equal(styles.get(second)["padding-right"], "6px")
+  equal(style.height, "14px")
+  first.removeAttribute("data-row")
+  first.className = "first"
+  first.id = "other"
+  const next = computeStyles(document, viewport).get(first)
+  equal(next.color, "red")
+  equal(next.width, "auto")
+  equal(next["margin-left"], "1px")
+  equal(next["padding-left"], "0px")
+})
+
+test("class and ID matching uses ASCII case folding only in quirks mode", () => {
+  for (const doctype of ["<!doctype html>", ""]) {
+    const { document } = new JSDOM(
+      doctype +
+        `<style>
+      .Row { color:red }
+      #Item { width:30px }
+      .k { height:40px }
+      .end { margin-left:4px }
+      .other { margin-right:5px }
+      lineargradient { color:purple !important }
+    </style><div id=item class="row\tK\fend other\u00a0token"></div>
+    <svg><linearGradient class="Row" /></svg>`,
+    ).window
+    const styles = computeStyles(document, viewport)
+    const style = styles.get(document.querySelector("div"))
+    equal(style.color, doctype ? "black" : "red")
+    equal(style.width, doctype ? "auto" : "30px")
+    equal(style.height, "auto")
+    equal(style["margin-left"], "4px")
+    equal(style["margin-right"], "0px")
+    equal(styles.get(document.querySelector("linearGradient")).color, "red")
+  }
+})

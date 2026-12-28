@@ -206,6 +206,12 @@ export interface CascadeRecorder {
   ): void
 }
 
+// Walk parents before children without materializing a '*' selector result.
+function* elements(document: Document) {
+  const walker = document.createTreeWalker(document, 1 /* SHOW_ELEMENT */)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) yield node as Element
+}
+
 export function computeStyles(
   document: Document,
   viewport: Viewport,
@@ -240,7 +246,7 @@ export function computeStyles(
     }
     return value
   }
-  for (const element of trace?.path ?? document.querySelectorAll("*")) {
+  for (const element of trace?.path ?? elements(document)) {
     const parentElement = element.parentElement
     const parent = parentElement ? styles.get(parentElement)! : rootParent
     const blocks = rules(element, declarations(element.getAttribute("style") ?? ""))

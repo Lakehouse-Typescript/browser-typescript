@@ -17,6 +17,14 @@ const list =
     { length: 1500 },
     (_, i) => "<article>Walk " + i + " <b>Lake trail</b> in spring</article>",
   ).join("")
+const classList =
+  "<!doctype html><style>body{margin:0;font:16px/20px Arial}" +
+  Array.from({ length: 500 }, (_, i) => ".indent-" + i + "{margin-left:" + i + "px}").join("") +
+  "</style>" +
+  Array.from(
+    { length: 3000 },
+    (_, i) => '<div class="row indent-' + (i % 100) + '">Trail ' + i + "</div>",
+  ).join("")
 
 async function* workloads(Page) {
   async function pageWith(html) {
@@ -88,6 +96,21 @@ async function* workloads(Page) {
     yield ["400 matches on one line", () => line.find("tag").map((m) => [m.x, m.y, m.width, m.height])]
   } finally {
     line.close()
+  }
+
+  const styled = await pageWith(classList)
+  try {
+    const rows = styled.queryAll(".row")
+    void styled.documentSize
+    yield [
+      "Edit class with 500 rules",
+      (i) => {
+        rows[0].className = "row indent-" + (100 + (i % 400))
+        return [styled.boundingBox(rows[0]), styled.boundingBox(rows.at(-1)), styled.documentSize]
+      },
+    ]
+  } finally {
+    styled.close()
   }
 }
 

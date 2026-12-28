@@ -6,8 +6,37 @@ import type { Viewport } from "./css-length.js"
 import { syntaxCache } from "./css-cache.js"
 
 export type Declaration = Pick<PostCSSDeclaration, "prop" | "value" | "important" | "source">
+
+interface Query {
+  query: string
+  specificity: ReturnType<typeof calculate>
+  index?: "tag" | "id" | "class"
+}
 const sheetCache = syntaxCache<ChildNode[]>(64 * 1024)
-const selectorCache = syntaxCache<{ query: string; specificity: ReturnType<typeof calculate> }[]>(64 * 1024)
+const selectorCache = syntaxCache<Query[]>(64 * 1024)
+
+// Only recognize unescaped identifiers. Lowercase type names also work in
+// case-sensitive namespaces such as SVG. Leave everything else to the DOM.
+function simpleQuery(query: string): Query | undefined {
+  if (/^[a-z][a-z0-9-]*$/.test(query)) return { query, index: "tag", specificity: { A: 0, B: 0, C: 1 } }
+  if (/^[.#][A-Za-z_][\w-]*$/.test(query)) {
+    return query[0] === "#"
+      ? { query, index: "id", specificity: { A: 1, B: 0, C: 0 } }
+      : { query, index: "class", specificity: { A: 0, B: 1, C: 0 } }
+  }
+  return undefined
+}
+
+function parseQueries(selector: string): Query[] {
+  const simple = simpleQuery(selector)
+  if (simple) return [simple]
+  return selectorParser()
+    .astSync(selector)
+    .nodes.map((s) => {
+      const query = s.toString().trim()
+      return simpleQuery(query) ?? { query, specificity: calculate(query) }
+    })
+}
 
 interface Layer {
   order: number
@@ -18,6 +47,7 @@ interface Layer {
 export interface Block {
   important: boolean
   layer: Layer
+  sourceOrder: number
   specificity: ReturnType<typeof calculate>
   declarations: Declaration[]
   source?: { owner: Element; sheetIndex: number; selector: string; layer?: string }
@@ -29,8 +59,13 @@ function compare(a: Block, b: Block) {
     (a.important ? b.layer.order - a.layer.order : a.layer.order - b.layer.order) ||
     a.specificity.A - b.specificity.A ||
     a.specificity.B - b.specificity.B ||
-    a.specificity.C - b.specificity.C
+    a.specificity.C - b.specificity.C ||
+    a.sourceOrder - b.sourceOrder
   )
+}
+
+function append(blocks: Block[], rules?: Block[]) {
+  if (rules) for (const rule of rules) blocks.push(rule)
 }
 
 export function sameLayer(a: Block, b?: Block) {
@@ -136,6 +171,14 @@ export function cascade(
   medium: "screen" | "print" = "screen",
 ) {
   const matched = new Map<Element, Block[]>()
+  const indexed = {
+    tag: new Map<string, Block[]>(),
+    id: new Map<string, Block[]>(),
+    class: new Map<string, Block[]>(),
+  }
+  const quirks = document.compatMode === "BackCompat"
+  const identifier = (name: string) => (quirks ? name.replace(/[A-Z]/g, (c) => c.toLowerCase()) : name)
+  let sourceOrder = 0
   const root: Layer = { order: 0 }
   const inlineNormal: Layer = { order: Infinity }
   const inlineImportant: Layer = { order: -Infinity }
@@ -169,28 +212,28 @@ export function cascade(
     try {
       let queries = selectors.get(selector)
       if (!queries) {
-        queries = selectorParser()
-          .astSync(selector)
-          .nodes.map((s) => {
-            const query = s.toString().trim()
-            return { query, specificity: calculate(query) }
-          })
+        queries = parseQueries(selector)
         selectors.set(selector, queries, queries.length)
       }
-      // Each pass matches the current DOM, including checked/focused controls.
-      const matches = queries.map(({ query, specificity }) => ({
-        elements: document.querySelectorAll(query),
-        query,
-        specificity,
-      }))
-      for (const { elements, query, specificity } of matches) {
-        const blocks: Block[] = groups.map((g) => ({ ...g, layer, specificity }))
+      // An invalid selector drops the entire list, including simple selectors.
+      const matches = queries.map(({ query, index }) =>
+        index ? undefined : document.querySelectorAll(query),
+      )
+      for (const [i, { query, specificity, index }] of queries.entries()) {
+        const blocks: Block[] = groups.map((g) => ({ ...g, layer, specificity, sourceOrder: sourceOrder++ }))
         // The same parsed sheet may occur more than once in one document.
         if (focus)
           for (const block of blocks) {
             block.source = { owner, sheetIndex, selector: query, layer: layer.name }
           }
-        for (const el of elements) {
+        if (index) {
+          const key = index === "tag" ? query : identifier(query.slice(1))
+          const list = indexed[index].get(key)
+          if (list) list.push(...blocks)
+          else indexed[index].set(key, blocks)
+          continue
+        }
+        for (const el of matches[i]!) {
           if (focus && !focus.has(el)) continue
           const list = matched.get(el)
           if (list) list.push(...blocks)
@@ -257,7 +300,22 @@ export function cascade(
   if (root.children) rankLayers(root)
   const inlineBlocks = new Map<Declaration[], Block[]>()
   return (element: Element, inline: Declaration[]): Block[] => {
-    const blocks = matched.get(element) ?? []
+    const blocks = matched.get(element)?.slice() ?? []
+    // Look up rules while visiting the element, avoiding a full DOM scan per
+    // selector. Source order breaks ties independently of class token order.
+    if (indexed.tag.size) append(blocks, indexed.tag.get(element.localName))
+    if (indexed.id.size) {
+      const id = element.getAttributeNS(null, "id")
+      if (id) append(blocks, indexed.id.get(identifier(id)))
+    }
+    if (indexed.class.size) {
+      const value = element.getAttributeNS(null, "class")
+      if (value) {
+        const names = identifier(value).split(/[\t\n\f\r ]+/)
+        for (const name of names.length === 1 ? names : new Set(names))
+          append(blocks, indexed.class.get(name))
+      }
+    }
     if (inline.length) {
       let extra = inlineBlocks.get(inline)
       if (!extra) {
@@ -268,6 +326,7 @@ export function cascade(
             extra.push({
               important,
               layer: important ? inlineImportant : inlineNormal,
+              sourceOrder: Infinity,
               specificity: { A: Infinity, B: 0, C: 0 },
               declarations,
             })
