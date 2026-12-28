@@ -304,3 +304,24 @@ test("linked script diagnostics preserve the response URL and guest stack", asyn
   assert.match(error.stack, /boot.*bundle\.js/)
   assert.doesNotMatch(error.stack, /node_modules/)
 })
+
+test("elementsFromPoint returns fresh arrays of existing guest nodes and skips boxless text owners", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>body{margin:0;font:16px/20px Arial}
+    main{height:40px}span{display:contents}</style><main><span>Lake trail</span></main>`)
+  const result = await page.evaluate(`(() => {
+    const hits = document.elementsFromPoint("4", 8)
+    const tags = hits.map(el => el.localName)
+    const same = hits[0] === document.querySelector('main')
+    hits.length = 0
+    const again = document.elementsFromPoint(4, 8).length
+    document.querySelector("main").style.pointerEvents = "none"
+    const top = document.elementsFromPoint(4, 8)[0].localName
+    const invalid = [[NaN, 0], [0, Infinity], [0]].every(args => {
+      try { document.elementsFromPoint(...args) } catch (e) { return e instanceof TypeError }
+      return false
+    })
+    return [Array.isArray(hits), typeof hits.item, tags, same, again, top, invalid]
+  })()`)
+  assert.deepEqual(result, [true, "undefined", ["main", "body", "html"], true, 3, "body", true])
+})

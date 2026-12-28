@@ -146,3 +146,61 @@ test("shared styles resolve relative edges for each containing block and viewpor
     }
   }
 })
+
+test("a point returns overlapping boxes in paint order, including transparent pointer targets", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>
+    body{margin:0} main{position:relative;width:200px;height:100px}
+    main > div{position:absolute;inset:0}
+    #skip{z-index:4;pointer-events:none} #skip span{display:block;width:10px;height:10px;pointer-events:auto}
+    #hidden{z-index:3;visibility:hidden} #glass{z-index:2;opacity:0}
+  </style><main><div id=glass></div><div id=back></div><div id=hidden></div><div id=skip><span></span></div></main>`)
+  const doc = page.document
+  const names = (stack) => stack.map((el) => el.id || el.localName)
+  const hits = page.hitTestAll(20, 20)
+  assert.deepEqual(names(hits), ["glass", "back", "main", "body", "html"])
+  assert.equal(hits[0], page.hitTest(20, 20))
+  assert.deepEqual(names(doc.elementsFromPoint(5, 5)), ["span", ...names(hits)])
+  hits.pop()
+  assert.equal(page.hitTestAll(20, 20).at(-1), doc.documentElement)
+  page.query("#glass").remove()
+  assert.equal(hits[0].id, "glass")
+  assert.equal(doc.elementsFromPoint(20, 20)[0], page.query("#back"))
+  assert.deepEqual(names(page.hitTestAll(310, 120)), ["html"])
+  for (const [x, y] of [
+    [-1, 0],
+    [0, -1],
+    [320, 0],
+    [0, 160],
+  ])
+    assert.deepEqual(page.hitTestAll(x, y), [])
+  assert.throws(() => doc.elementsFromPoint(NaN, 1), TypeError)
+  doc.documentElement.remove()
+  assert.deepEqual(page.hitTestAll(0, 0), [])
+})
+
+test("hit stacks track rounded clips and translated descendants", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>
+    body{margin:0} main{width:100px;height:100px;overflow:hidden;border-radius:30px}
+    div{width:120px;height:100px;transform:translateX(10px)}
+    </style><main><div></div></main>`)
+  const stack = (x, y) => page.hitTestAll(x, y).map((el) => el.localName)
+  assert.deepEqual(stack(2, 2), ["body", "html"])
+  assert.deepEqual(stack(9, 55), ["main", "body", "html"])
+  assert.deepEqual(stack(15, 55), ["div", "main", "body", "html"])
+  assert.deepEqual(stack(100, 55), ["body", "html"])
+  page.query("main").style.overflow = "visible"
+  assert.deepEqual(stack(100, 55), ["div", "body", "html"])
+})
+
+test("table cells and gaps target the table without adding row boxes", async (t) => {
+  const page = fresh(t)
+  await page.setContent(`<!doctype html><style>
+    body{margin:0} table{border-spacing:10px} td{width:50px;height:50px;padding:0}
+    </style><table><tr><td>A</td><td>B</td></tr></table>`)
+  const stack = (x) => page.hitTestAll(x, 20).map((el) => el.localName)
+  assert.deepEqual(stack(24), ["td", "table", "body", "html"])
+  assert.deepEqual(stack(65), ["table", "body", "html"])
+  assert.equal(page.hitTest(65, 20), page.query("table"))
+})

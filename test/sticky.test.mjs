@@ -89,6 +89,10 @@ test("sticky headers preserve normal flow, stacking, indexed hits and viewport-f
     equal(page.find("Guide")[0].y, y)
     equal(page.query("i").getBoundingClientRect().top, 3)
     equal(page.hitTest(285, 8), page.query("i"))
+    deepEqual(
+      page.hitTestAll(285, 8).map((el) => el.localName),
+      y ? ["i", "header", "div", "body", "html"] : ["i", "header", "body", "html"],
+    )
     equal(page.boundingBox("div").y, 30)
   }
   const pixel = await pixels(page.screenshot())

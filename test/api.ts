@@ -74,6 +74,8 @@ try {
   if (!tile || page.query("main") !== tile) throw new Error("DOM selection failed")
   const style: Style = page.style(tile)
   const box: Rect | null = page.boundingBox(tile)
+  const stack: Element[] = page.hitTestAll(10, 35)
+  if (stack[0] !== tile || stack.at(-1) !== document.documentElement) throw new Error("Unexpected hit order")
   const links: Link[] = page.links()
   const matches: TextMatch[] = page.find("Read")
   const errors: readonly AssetError[] = page.errors

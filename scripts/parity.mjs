@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs"
+import { parseArgs } from "node:util"
 import { createCanvas, loadImage } from "@napi-rs/canvas"
 import { chromium, firefox, webkit } from "playwright"
 import { Page } from "../dist/index.js"
+
+const { values } = parseArgs({
+  options: { chromium: { type: "boolean" }, "chromium-path": { type: "string" } },
+})
+const executablePath = values["chromium-path"]
+const engines = values.chromium || executablePath ? [chromium] : [chromium, firefox, webkit]
 
 const viewports = [
   { width: 368, height: 300 },
@@ -77,6 +84,24 @@ const fixtures = [
     css: `main { height: 160px; width: 268px; margin: 24px; border: 5px solid #222; border-radius: 24px; overflow: hidden }
       #one { width: 140%; height: 50px; background: linear-gradient(90deg, #3b2b77 10%, #e0573d 75%) }
       #two { opacity: .5; height: 74px } #three { height: 80px }`,
+  },
+  {
+    name: "overlapping pointer targets",
+    points: [
+      [-1, 10],
+      [21, 21],
+      [35, 55],
+      [80, 64],
+      [140, 64],
+      [215, 64],
+      [252, 64],
+      [320, 250],
+    ],
+    css: `main { position: relative; margin: 20px; width: 220px; height: 120px; overflow: hidden; border-radius: 24px }
+      div { position: absolute; top: 0; width: 160px; height: 96px }
+      #one { left: 0; z-index: 3; pointer-events: none }
+      #two { left: 30px; z-index: 2; opacity: 0 }
+      #three { left: 0; transform: translateX(95px) }`,
   },
   {
     name: "wrapped text",
@@ -167,9 +192,10 @@ function inkLines(pixels, viewport, rect) {
 
 const failures = []
 let runs = 0,
-  boxes = 0
-for (const engine of [chromium, firefox, webkit]) {
-  const browser = await engine.launch()
+  boxes = 0,
+  points = 0
+for (const engine of engines) {
+  const browser = await engine.launch({ executablePath })
   try {
     console.log(engine.name(), browser.version())
     for (const viewport of viewports) {
@@ -204,6 +230,27 @@ for (const engine of [chromium, firefox, webkit]) {
                 if (!actual || !(Math.abs(actual[key] - rect[key]) <= tolerance)) {
                   failures.push(`${label} #${id} ${key} ${actual?.[key]} vs ${rect[key]}`)
                 }
+              }
+            }
+            if (engine === chromium) {
+              const samples =
+                fixture.points ??
+                expected.map(({ rect }) => [
+                  Math.floor(rect.x + rect.width / 2),
+                  Math.floor(rect.y + rect.height / 2),
+                ])
+              const stacks = await reference.evaluate(
+                (samples) =>
+                  samples.map(([x, y]) =>
+                    document.elementsFromPoint(x, y).map((el) => el.id || el.localName),
+                  ),
+                samples,
+              )
+              for (const [i, [x, y]] of samples.entries()) {
+                const actual = page.hitTestAll(x, y).map((el) => el.id || el.localName)
+                if (JSON.stringify(actual) !== JSON.stringify(stacks[i]))
+                  failures.push(`${label} at (${x}, ${y}) ${actual} vs ${stacks[i]}`)
+                points++
               }
             }
             const ours = await decode(page.screenshot(), viewport)
@@ -245,5 +292,5 @@ for (const engine of [chromium, firefox, webkit]) {
     await browser.close()
   }
 }
-console.log(`${runs} screenshot comparisons and ${boxes} box comparisons`)
+console.log(`${runs} screenshot, ${boxes} box and ${points} hit stack comparisons`)
 if (failures.length) throw new Error(failures.join("\n"))

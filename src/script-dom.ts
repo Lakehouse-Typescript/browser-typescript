@@ -305,6 +305,8 @@ export class ScriptDOM {
         return this.id(doc.createDocumentFragment())
       case "point":
         return this.id(doc.elementFromPoint(Number(a), Number(b)))
+      case "points":
+        return ids(doc.elementsFromPoint(Number(a), Number(b)))
       case "matches":
         return el.matches(key)
       case "closest":

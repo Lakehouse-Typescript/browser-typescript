@@ -59,6 +59,7 @@ export function hitTest(
   y: number,
   scrollX: number,
   scrollY: number,
+  stack?: Set<Element>,
 ) {
   const docX = x + scrollX,
     docY = y + scrollY
@@ -91,6 +92,9 @@ export function hitTest(
             const found = visit(child)
             if (found) return found
           } else if (
+            // Only a single-target hit can resolve to a text run's owner
+            // without a box of its own, for example display:contents.
+            !stack &&
             contains(child, px, py) &&
             child.style.visibility === "visible" &&
             child.style["pointer-events"] !== "none"
@@ -99,13 +103,19 @@ export function hitTest(
         }
       }
     }
-    return !outsideX &&
+    if (
+      !outsideX &&
       !outsideY &&
+      // Rows group the cells. The table itself handles gaps between them.
+      box.style.display !== "table-row" &&
       insideFrame(box, viewport, px, py) &&
       box.style.visibility === "visible" &&
       box.style["pointer-events"] !== "none"
-      ? box.element
-      : null
+    ) {
+      if (!stack) return box.element
+      stack.add(box.element)
+    }
+    return null
   }
   return visit(root)
 }

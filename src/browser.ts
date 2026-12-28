@@ -495,6 +495,10 @@ export class Page {
   hitTest(x: number, y: number) {
     return this.#view.hit(x, y)
   }
+  /** Elements under a viewport point in front-to-back order, as in document.elementsFromPoint(). */
+  hitTestAll(x: number, y: number): Element[] {
+    return this.#view.hitAll(x, y)
+  }
   text(target?: string | Element) {
     return this.#view.text(target === undefined ? this.document.documentElement : this.#element(target))
   }

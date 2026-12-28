@@ -98,6 +98,23 @@ Run `npm run demo:interactive` to reproduce this [example](examples/interactive.
 - `layout` explains the formatting context, containing block, sizing inputs, constraints, and flex or grid allocation. Inline text fragments and table rows take their dimensions from their formatting context. For hidden elements, check `layout.suppressedBy`.
 - `fragments` lists document and client rectangles, paint order and the path through the paint tree. `paint` adds opacity, clipping and the viewport intersection. Visible rectangles use rectangular bounds before rounded corners and occlusion.
 
+### Check what covers a button
+
+Use viewport coordinates to inspect a point before clicking. `page.hitTestAll(x, y)` and `document.elementsFromPoint(x, y)` return a fresh array of elements from front to back. The DOM method also works inside page scripts.
+
+```js
+const button = page.query("button")
+const { left, top, width, height } = button.getBoundingClientRect()
+const x = left + width / 2
+const y = top + height / 2
+const target = page.hitTest(x, y)
+if (target && !button.contains(target)) {
+  console.log(page.hitTestAll(x, y).map((el) => el.id || el.localName))
+}
+```
+
+The array includes transparent boxes that can intercept clicks. It skips clipped regions, hidden boxes and elements with `pointer-events: none`. The document element comes last for an in-viewport point. A point outside the viewport returns an empty array. Use `page.hitTest()` for the click target because text in a `display: contents` element can receive a click without producing a box.
+
 ## Choose a renderer
 
 The default `"native"` renderer uses `@napi-rs/canvas`. For the TypeScript CPU rasterizer, install the optional `skia-typescript` peer. In a consuming project, install both packages together. For local development on Linux or macOS, run `npm ci` in this checkout and link the built sibling project as follows.
@@ -404,6 +421,8 @@ npm run test:parity
 ```
 
 `npm test` builds, checks the public types and runs the local test suite. The package check installs the archive into a fresh project, compiles a strict TypeScript consumer, runs both CLI names and reproduces the example PNG. Run the [offline Web Platform Tests](WPT.md) separately for upstream reference images and DOM assertions. Use trusted checkouts for these local tests. The [browser comparison](scripts/parity.mjs) measures bounding boxes and pixel differences against Chromium, Firefox and WebKit at two viewport sizes. Playwright requires its platform libraries for this optional check.
+
+Run `npm run test:parity -- --chromium` to compare only against Playwright Chromium. To use an existing Chromium executable, run `npm run test:parity -- --chromium-path /path/to/chromium`. The Chromium checks also compare the order of elements under each sampled point.
 
 ### Verify the rendering packages
 

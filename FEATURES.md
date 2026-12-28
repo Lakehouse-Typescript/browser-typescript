@@ -43,6 +43,7 @@ Enable `javaScript: true` for classic scripts, HTML event handlers and `page.eva
 | `page.inspect(target, { properties })`                 | A [cascade, layout and paint trace](GUIDE.md#explain-a-rendered-element) for a connected element.                               |
 | `page.boundingBox(target)`                             | The union of the element’s border boxes in document coordinates, or `null` for a missing or unlaid-out element.                 |
 | `page.hitTest(x, y)`                                   | The frontmost element at a viewport point, or `null` outside the viewport.                                                      |
+| `page.hitTestAll(x, y)`                                | [Elements at a viewport point](GUIDE.md#check-what-covers-a-button) in front-to-back order, or `[]` outside the viewport.       |
 | `page.fill(target, value)`                             | Edit an input or textarea, or choose an enabled select option by value.                                                         |
 | `await page.click(target)`, `await page.clickAt(x, y)` | Dispatch a click, toggle controls or follow a link.                                                                             |
 | `await page.submit(target)`                            | Validate and submit a form using GET or URL-encoded POST.                                                                       |
@@ -55,7 +56,7 @@ Update text, attributes, inline declarations, style element text or control valu
 
 `page.resize({ width, height })` recalculates media queries and layout. Observe changes through `window.matchMedia` and the window’s `resize` event. `page.scrollTo(x, y)` clamps offsets to the document. `page.scrollIntoView(target)` moves a target into view. Read `page.viewport`, `page.documentSize` and `page.scrollPosition` for the current dimensions and offsets.
 
-All measurements use CSS pixels. DOM `getBoundingClientRect()`, `getClientRects()` and `document.elementFromPoint()` use viewport coordinates. Add the scroll offsets to convert viewport points to document points.
+All measurements use CSS pixels. DOM `getBoundingClientRect()`, `getClientRects()`, `document.elementFromPoint()` and `document.elementsFromPoint()` use viewport coordinates. Add the scroll offsets to convert viewport points to document points.
 
 ## Screenshot output
 

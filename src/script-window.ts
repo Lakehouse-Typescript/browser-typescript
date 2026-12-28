@@ -480,6 +480,16 @@ export function installWindow(
     return result
   })
   const doc = node(1)!
+  Object.assign(doc, {
+    elementsFromPoint(this: PageNode, x: number, y: number) {
+      if (this !== doc) throw new TypeError("Expected a document")
+      // Coerce before JSON turns non-finite coordinates into null.
+      x = +x
+      y = +y
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Expected finite coordinates")
+      return call("points", 1, x, y).map(node)
+    },
+  })
   installFonts?.(doc, call)
   ids.set(host, 0)
   const timers = new Map<

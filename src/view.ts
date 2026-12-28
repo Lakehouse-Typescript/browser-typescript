@@ -341,6 +341,7 @@ export class View {
       return Object.assign(list, { item: (index: number) => list[index] ?? null })
     }
     document.elementFromPoint = (x, y) => this.hit(x, y)
+    document.elementsFromPoint = (x, y) => this.hitAll(+x, +y)
     for (const [key, dimension] of [
       ["offsetWidth", "width"],
       ["offsetHeight", "height"],
@@ -486,11 +487,26 @@ export class View {
     return rect
   }
 
+  #inViewport(x: number, y: number) {
+    return x >= 0 && y >= 0 && x < this.viewport.width && y < this.viewport.height
+  }
+
   hit(x: number, y: number): Element | null {
-    if (!(x >= 0 && y >= 0 && x < this.viewport.width && y < this.viewport.height)) return null
-    if (!this.document.documentElement) return null
+    if (!this.#inViewport(x, y) || !this.document.documentElement) return null
     const { root, fixed } = this.current
     return hitTest(root, fixed, this.viewport, x, y, this.x, this.y) ?? this.document.documentElement
+  }
+
+  hitAll(x: number, y: number): Element[] {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new TypeError("Expected finite coordinates")
+    const element = this.document.documentElement
+    if (!this.#inViewport(x, y) || !element) return []
+    const { root, fixed } = this.current
+    const stack = new Set<Element>()
+    hitTest(root, fixed, this.viewport, x, y, this.x, this.y, stack)
+    // The document element is the fallback even outside its painted box.
+    stack.add(element)
+    return [...stack]
   }
 
   scroll(x: number, y: number) {
