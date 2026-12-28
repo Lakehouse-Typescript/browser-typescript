@@ -2,6 +2,23 @@
   "name": "browser-typescript",
   "version": "0.1.0",
   "description": "An embeddable TypeScript browser for HTML, CSS inspection, interactive canvas, PNG screenshots and PDF export.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/browser-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/browser-typescript#readme",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/browser-typescript/issues"
+  },
+  "keywords": [
+    "browser",
+    "html",
+    "css",
+    "canvas",
+    "screenshot",
+    "pdf",
+    "typescript"
+  ],
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

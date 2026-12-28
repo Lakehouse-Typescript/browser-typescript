@@ -2,6 +2,8 @@
 
 Open HTML, inspect CSS layout and save a PNG or a searchable PDF from TypeScript. Use the same page to follow links, fill forms and measure elements. Control the DOM from Node.js, or enable classic page scripts in an isolated QuickJS runtime.
 
+Node.js 22.22.2+, 24.15+ or 26+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+
 ![Field Atlas, a responsive guide to Lake Silvaplana rendered by the engine](examples/guide.png)
 
 ## Quick start
