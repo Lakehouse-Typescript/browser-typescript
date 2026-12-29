@@ -1,4 +1,5 @@
 import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas"
+import type { Matrix } from "./compositor.js"
 import { shadows } from "./paint-style.js"
 import { textOverhang } from "./paint-text.js"
 import { peer } from "./peers.js"
@@ -11,8 +12,10 @@ type Context = SKRSContext2D | SkiaContext | PDFContext
 interface Pixels extends Viewport {
   data: Uint8ClampedArray
 }
+type Outsets = { left: number; right: number; top: number; bottom: number }
 export interface FilterProgram {
-  readonly outsets: { left: number; right: number; top: number; bottom: number }
+  readonly outsets: Outsets
+  pixelOutsets?(scale: number): Outsets
   applyInPlace(input: Pixels, scale: number): Pixels
 }
 interface Effects {
@@ -62,9 +65,23 @@ function pad(r: Rect, x: number, y: number, margin: number): Rect {
 }
 const clips = (s: string) => /^(hidden|clip|scroll|auto)$/.test(s)
 
+// Each filter pass rounds in device pixels. Convert its combined reach back
+// to local coordinates for both ink bounds and the reverse source crop.
+function margins(filter: FilterProgram, scale: number) {
+  if (scale === 1 || !filter.pixelOutsets) return filter.outsets
+  const { left, right, top, bottom } = filter.pixelOutsets(scale)
+  return { left: left / scale, right: right / scale, top: top / scale, bottom: bottom / scale }
+}
+
 // Collect ink in the filtered element's local coordinates. Its own transform
 // applies after filtering, while nested transforms apply to the source image.
-function bounds(node: Box | TextRun, viewport: Viewport): Rect {
+function bounds(
+  node: Box | TextRun,
+  viewport: Viewport,
+  scale: number,
+  margin?: Outsets,
+  matrix?: Matrix,
+): Rect {
   const { style } = node
   const text = node.kind === "text"
   const base = text ? pad(node, 0, 0, Math.ceil(textOverhang(node)) + 2) : node
@@ -80,8 +97,21 @@ function bounds(node: Box | TextRun, viewport: Viewport): Rect {
   if (!clipX || !clipY)
     for (const child of node.children) {
       if (child.style.display === "none" || (child.kind === "box" && child.inverse === null)) continue
-      const local = bounds(child, viewport)
-      const r = child.kind === "box" && child.transform ? child.transform.mapRect(local) : local
+      const transform = child.kind === "box" ? child.transform : undefined
+      const composed = transform && matrix ? matrix.concat(transform) : (transform ?? matrix)
+      let local: Rect
+      if (child.kind === "box" && child.filter) {
+        // A nested filter starts its own surface at the composed scale.
+        const density = composed
+          ? Math.max(
+              1,
+              scale * Math.hypot(composed.a, composed.b),
+              scale * Math.hypot(composed.c, composed.d),
+            )
+          : scale
+        local = bounds(child, viewport, density, margins(child.filter, density))
+      } else local = bounds(child, viewport, scale, undefined, composed)
+      const r = transform ? transform.mapRect(local) : local
       area = union(area, {
         x: clipX ? node.x : r.x,
         y: clipY ? node.y : r.y,
@@ -89,8 +119,8 @@ function bounds(node: Box | TextRun, viewport: Viewport): Rect {
         height: clipY ? node.height : r.height,
       })
     }
-  if (!node.filter) return area
-  const { left, right, top, bottom } = node.filter.outsets
+  if (!margin) return area
+  const { left, right, top, bottom } = margin
   return {
     x: area.x - left,
     y: area.y - top,
@@ -114,15 +144,15 @@ function surface(ctx: Context, box: Box, viewport: Viewport, filter: FilterProgr
     xr = xl + Math.abs(ux) + Math.abs(vx)
   const yt = y + Math.min(0, uy) + Math.min(0, vy),
     yb = yt + Math.abs(uy) + Math.abs(vy)
-  let area = bounds(box, viewport)
+  const scale = Math.max(1, Math.hypot(a, b), Math.hypot(c, d))
+  const margin = margins(filter, scale)
+  let area = bounds(box, viewport, scale, margin)
   if (box.element === box.element.ownerDocument.documentElement) {
     area = union(area, { x: xl, y: yt, width: xr - xl, height: yb - yt })
   }
   if (area.x > xr || area.y > yb || area.x + area.width < xl || area.y + area.height < yt) return
-  const scale = Math.max(1, Math.hypot(a, b), Math.hypot(c, d))
   // Reverse the source-to-output outsets when cropping the source. A positive
   // shadow offset can pull otherwise offscreen pixels in from the left or top.
-  const margin = filter.outsets
   const left = Math.floor(Math.max(area.x, xl - margin.right) * scale) - 2
   const top = Math.floor(Math.max(area.y, yt - margin.bottom) * scale) - 2
   const right = Math.ceil(Math.min(area.x + area.width, xr + margin.left) * scale) + 2

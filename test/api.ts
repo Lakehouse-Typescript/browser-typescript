@@ -4,6 +4,8 @@ import {
   render,
   renderPDF,
   type PDFOptions,
+  type PrintPreviewOptions,
+  type PrintPreviewPage,
   type AnimationHandle,
   type TextLayoutOptions,
   type AssetError,
@@ -39,6 +41,10 @@ const resources: ResourceOptions = { subresources: "none" }
 const javaScript: JavaScriptOptions = { timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 }
 const textLayout: TextLayoutOptions = "native"
 const pdf: PDFOptions = { format: "A4", margin: 24, media: "print", fragmentation: true }
+export function preview(page: Page): IterableIterator<PrintPreviewPage> {
+  const options: PrintPreviewOptions = { ...pdf, pageRanges: "1, 3-5", scale: 0.5 }
+  return page.printPreview(options)
+}
 export async function print(page: Page, source: string): Promise<Uint8Array[]> {
   return Promise.all([page.pdf(pdf), renderPDF(source, { ...pdf, textLayout, canvas: true })])
 }

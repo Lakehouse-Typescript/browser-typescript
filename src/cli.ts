@@ -1,9 +1,9 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module"
 import { parseArgs } from "node:util"
 import { dirname } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { realpath, writeFile } from "node:fs/promises"
-import { Page } from "./browser.js"
 import type { Renderer, PDFOptions } from "./public.js"
 import type { ResourceOptions } from "./resource-options.js"
 
@@ -47,7 +47,11 @@ const help =
   "  --base <url>            Base URL for HTML on stdin\n" +
   "  --assets <policy>       same-origin (default), all, or none\n" +
   "  --timeout <ms>          Request timeout (15000)\n" +
-  "  --help                  Show this help\n"
+  "  --help                  Show this help (-h when used alone)\n" +
+  "  --version               Print the package version\n" +
+  "\nExamples:\n" +
+  "  browser-ts text index.html --selector main\n" +
+  "  browser-ts render index.html page.png -w 1280 -h 720\n"
 
 async function stdin() {
   const chunks: Buffer[] = []
@@ -61,6 +65,15 @@ async function stdin() {
 }
 
 async function main() {
+  if (process.argv.length === 3 && process.argv[2] === "-h") {
+    process.stdout.write(help)
+    return
+  }
+  if (process.argv.length === 3 && process.argv[2] === "--version") {
+    const { version } = createRequire(import.meta.url)("../package.json") as { version: string }
+    console.log(version)
+    return
+  }
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
@@ -129,6 +142,7 @@ async function main() {
     input === "-" ? undefined : /^[a-z][\w+.-]*:/i.test(input) ? new URL(input) : pathToFileURL(input)
   let fileRoot: string | undefined
   if (url?.protocol === "file:") fileRoot = dirname(await realpath(fileURLToPath(url)))
+  const { Page } = await import("./browser.js")
   const page = new Page({
     viewport: { width: Number(values.width ?? 1280), height: Number(values.height ?? 720) },
     javaScript: enableScripts ? { timeoutMs: Number(values["script-timeout"] ?? 1000) } : false,
@@ -225,6 +239,9 @@ async function main() {
 }
 
 main().catch((error) => {
+  if (error instanceof Error && "code" in error && error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+    error.message = error.message.split(". To specify a positional argument")[0] + "\nRun browser-ts --help for usage."
+  }
   console.error("browser-ts: " + (error instanceof Error ? error.message : String(error)))
   process.exitCode = 1
 })

@@ -172,3 +172,68 @@ test("each print job can select its layout without changing screen geometry", as
     assert.equal(page.boundingBox("main").height, enabled ? 60 : 120)
   }
 })
+
+test("selected sheets keep parity blanks, remap destinations and drop omitted targets", async (t) => {
+  const page = await open(
+    t,
+    `
+    <p><a href="#target">Forward</a> <a href="#omitted">Skip</a></p>
+    <section id="target" style="break-before:right;background:blue;height:60px">
+      <a href="https://example.org/details">Details</a>
+    </section>
+    <p id="omitted" style="break-before:page">Appendix</p>`,
+    { viewport: printOptions.viewport },
+  )
+  const options = { format: { width: 204, height: 84 }, margin: 12 }
+  const full = await page.pdf(options)
+  assert.deepEqual(extract(full), ["Forward Skip", "", "Details", "Appendix"])
+  const subset = { ...options, pageRanges: "3, 1, 3" }
+  const pdf = await page.pdf(subset)
+  assert.deepEqual(extract(pdf), ["Forward Skip", "Details"])
+  const targets = poppler("pdfinfo", ["-dests", "-"], pdf).toString().trim().split("\n")
+  assert.equal(targets.length, 2)
+  assert.match(targets[1], /^\s*2\s+\[ XYZ\s+12\s+72/)
+  assert.match(
+    poppler("pdfinfo", ["-url", "-"], pdf).toString(),
+    /2\s+Annotation\s+https:\/\/example.org\/details/,
+  )
+  await assert.rejects(page.pdf({ ...options, pageRanges: "5" }), RangeError)
+  const rendered = await pixels(poppler("pdftoppm", ["-f", "2", "-singlefile", "-png", "-r", "96", "-"], pdf))
+  for (const renderer of ["native", "skia-typescript"]) {
+    const sheets = [...page.printPreview({ ...options, renderer, pageRanges: "2-3" })]
+    assert.deepEqual(
+      sheets.map((p) => [p.pageNumber, p.pageCount]),
+      [
+        [2, 4],
+        [3, 4],
+      ],
+    )
+    const blank = await pixels(sheets[0].png)
+    const chart = await pixels(sheets[1].png)
+    assert.deepEqual(blank(30, 50), [255, 255, 255, 255])
+    assert.deepEqual(chart(30, 50), [0, 0, 255, 255])
+    for (const [x, y] of [
+      [10, 10],
+      [16, 44],
+      [183, 43],
+      [72, 90],
+    ])
+      assert.deepEqual(chart(x, y), rendered(x, y))
+  }
+})
+
+test("print preserves continuation minima and page numbers on a nine-line story", async (t) => {
+  const page = await open(t, '<p style="orphans:2;widows:4">' + lines(9) + "</p>", {
+    viewport: printOptions.viewport,
+  })
+  const options = { format: paper }
+  assert.deepEqual(extract(await page.pdf(options)), [
+    "LineA LineB LineC LineD",
+    "LineE LineF",
+    "LineG LineH LineI",
+  ])
+  assert.deepEqual(extract(await page.pdf({ ...options, pageRanges: "2-" })), [
+    "LineE LineF",
+    "LineG LineH LineI",
+  ])
+})

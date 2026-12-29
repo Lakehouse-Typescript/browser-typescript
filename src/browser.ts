@@ -8,7 +8,7 @@ import {
   type ScriptSource,
   type ConsoleMessage,
 } from "./script-options.js"
-import { printPDF } from "./pdf.js"
+import { printPDF, previewSheets } from "./pdf.js"
 import { inspect } from "./inspect.js"
 import type { Inspection, InspectOptions } from "./inspect-types.js"
 import { activate, fill } from "./interaction.js"
@@ -23,6 +23,8 @@ import type {
   TextMatch,
   Renderer,
   PDFOptions,
+  PrintPreviewOptions,
+  PrintPreviewPage,
   TextLayoutOptions,
 } from "./public.js"
 import type { Style } from "./css-length.js"
@@ -531,6 +533,12 @@ export class Page {
   async pdf(options: PDFOptions = {}): Promise<Uint8Array> {
     if (options.time !== undefined) this.seek(options.time)
     return printPDF(this.#view, options)
+  }
+
+  /** Lay out once, then render each selected sheet as the caller advances. */
+  printPreview(options: PrintPreviewOptions = {}): IterableIterator<PrintPreviewPage> {
+    if (options.time !== undefined) this.seek(options.time)
+    return previewSheets(this.#view, { ...options, renderer: options.renderer ?? this.#session.renderer })
   }
 
   screenshot(options?: ScreenshotOptions): Uint8Array {

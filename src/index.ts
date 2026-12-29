@@ -17,6 +17,8 @@ export type {
   ScreenshotOptions,
   TextMatch,
   PDFOptions,
+  PrintPreviewOptions,
+  PrintPreviewPage,
   TextLayoutOptions,
   Viewport,
   Rect,

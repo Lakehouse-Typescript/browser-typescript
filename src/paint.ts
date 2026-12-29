@@ -35,10 +35,16 @@ export function canvasBackground(root: Box) {
   )
 }
 
-export function paint(root: Box, viewport: Viewport, options: PaintOptions = {}): Uint8Array {
+export function paint(
+  root: Box,
+  viewport: Viewport,
+  options: PaintOptions = {},
+  sheet?: Viewport & { margin: number; blank?: boolean },
+): Uint8Array {
   const { scale = 1, scrollX = 0, scrollY = 0 } = options
-  const width = Math.round(viewport.width * scale),
-    height = Math.round(viewport.height * scale)
+  const size = sheet ?? viewport
+  const width = Math.round(size.width * scale),
+    height = Math.round(size.height * scale)
   if (
     ![width, height, scale].every((n) => Number.isFinite(n) && n > 0) ||
     width > 32768 ||
@@ -57,7 +63,15 @@ export function paint(root: Box, viewport: Viewport, options: PaintOptions = {})
     options.renderer === "skia-typescript"
       ? new SkiaContext(width, height)
       : createCanvas(width, height).getContext("2d")
-  paintTo(context, root, viewport, options)
+  if (sheet) {
+    context.fillStyle = "white"
+    context.fillRect(0, 0, width, height)
+    context.translate(sheet.margin * scale, sheet.margin * scale)
+    context.beginPath()
+    context.rect(0, 0, viewport.width * scale, viewport.height * scale)
+    context.clip()
+  }
+  if (!sheet?.blank) paintTo(context, root, viewport, options)
   return context instanceof SkiaContext
     ? context.canvas.encodeToBytes()
     : context.canvas.toBuffer("image/png")

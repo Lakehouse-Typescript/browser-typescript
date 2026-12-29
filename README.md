@@ -1,6 +1,6 @@
-# Browser TypeScript — HTML, PNG and PDF in Node.js
+# Browser TypeScript
 
-Open HTML, inspect CSS layout and save a PNG or a searchable PDF from TypeScript. Use the same page to follow links, fill forms and measure elements. Control the DOM from Node.js, or enable classic page scripts in an isolated QuickJS runtime.
+Open a page in Node.js, follow links and fill in forms. You can inspect the CSS behind a layout, take a PNG screenshot or save a searchable PDF. Control the DOM directly from Node.js or enable classic page scripts in an isolated QuickJS runtime.
 
 Node.js 22.22.2+, 24.15+ or 26+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
@@ -8,7 +8,7 @@ Node.js 22.22.2+, 24.15+ or 26+ · [Quick start](#quick-start) · [Features](htt
 
 ## Quick start
 
-Use Node.js 22.22.2+ on the 22.x line, 24.15+ on the 24.x line or Node.js 26+. In this checkout, render the [sample page](examples/guide.html) at two widths.
+How does the [lake guide](examples/guide.html) fit on a phone? Run these commands from the repository root to render it at two widths and inspect the layout of its `h1`.
 
 ```sh
 npm ci
@@ -17,11 +17,13 @@ node dist/cli.js inspect examples/guide.html --selector h1
 node dist/cli.js render examples/guide.html build/phone.png --width 390 --height 720 --full-page
 ```
 
-Open `build/guide.png` for the 1000 × 660 desktop view and `build/phone.png` for the full page at 390 pixels wide. The [demo](examples/demo.mjs) loads the HTML and waits for its images before saving the PNG.
+Compare the 1000 × 660 desktop view in `build/guide.png` with the full page at 390 pixels wide in `build/phone.png`. The [demo](examples/demo.mjs) waits for the images to load before taking the screenshot.
 
 ## Why is this bar 312 pixels wide?
 
-Run `npm run demo:interactive`. The [trail log](examples/interactive.mjs) clicks through three of six stops, then writes `build/interactive.png` and `build/inspection.json`. The trace follows the winning CSS rule through `var(--distance)` to `50%` of a 624-pixel track. It also shows the overridden rule, clipping ancestors and paint order.
+Run `npm run demo:interactive`. The [trail log](examples/interactive.mjs) clicks through three of six stops, then writes `build/interactive.png` and `build/inspection.json`.
+
+Three stops out of six puts you halfway along the trail. In CSS, `var(--distance)` resolves to `50%` of a 624-pixel track, or 312 pixels. The trace shows which rule wins, which ancestors clip the bar and when the engine paints it.
 
 ```js
 const trace = page.inspect("#progress", { properties: ["width"] })
@@ -39,11 +41,11 @@ The [route demo](examples/rendering.mjs) opens an [interactive trail profile](ex
 
 ## Pause a cable car over the lake
 
-Open [The lake crossing](examples/graphics.html) and click the cabin to pause the ride. The [render script](examples/graphics.mjs) captures departure, midpoint and arrival, clicks the moving cabin and prints a vector edition.
+Open [The lake crossing](examples/graphics.html) and click the cabin to pause the ride. The [render script](examples/graphics.mjs) captures the ride at departure, halfway across and at the summit. It saves the halfway view as a vector PDF and clicks the cabin to check that it stops.
 
 [![Red cable car crossing an alpine lake halfway through the ride](examples/crossing.png)](examples/graphics.html)
 
-[Build the graphics packages](GUIDE.md#capture-an-animation) and run `npm run demo:graphics`. Use `graphics: true` for 2D transforms, SVG scenes and a document timeline, or enable each feature separately. Set `page.seek(3000)` to inspect the exact midpoint in milliseconds.
+[Build the graphics packages](GUIDE.md#capture-an-animation) and run `npm run demo:graphics`. Use `graphics: true` for 2D transforms, SVG scenes and a document timeline, or enable each feature separately. Call `page.seek(3000)` to jump to the three-second mark, halfway across the lake.
 
 ## Print a coastal journal
 

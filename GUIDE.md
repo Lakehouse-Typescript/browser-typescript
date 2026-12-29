@@ -34,6 +34,37 @@ try {
 
 For one screenshot, `await render(html, { viewport, fullPage: true })` returns PNG bytes and closes the page for you.
 
+## Preview and export selected pages
+
+Use the same paper settings for PNG previews and PDF export. For a document
+with at least three sheets, this example keeps the first and third.
+
+```js
+const paper = { format: "A4", margin: 24, pageRanges: "1, 3" }
+for (const { pageNumber, pageCount, png } of page.printPreview({ ...paper, scale: 0.5 })) {
+  await writeFile(`sheet-${pageNumber}-of-${pageCount}.png`, png)
+}
+await writeFile("highlights.pdf", await page.pdf(paper))
+```
+
+The preview iterator lays out the document once and paints one sheet per
+iteration. The native renderer works with the core install. Use
+`renderer: "skia-typescript"` with the Skia peer. At scale 1, preview
+images use 96 pixels per inch. Paper dimensions and margins are in points.
+
+Page numbers start at one and include blank sheets inserted for left and
+right page breaks. The iterator reports the original numbers and total.
+Use `"2-4, 7-"` for pages two through four and everything from seven onward,
+or `"-3"` for the first three. Ranges are combined in document order.
+An empty string selects the whole document. Invalid ranges and selections
+that miss every sheet raise a range error.
+
+The PDF renumbers links between retained pages and keeps links to the web.
+Text that linked to an omitted page stays visible as plain content.
+Use `time` in milliseconds to capture a chart at the same point in both
+outputs. With the [rendering packages](#build-the-rendering-packages)
+linked, run `node examples/print-preview.mjs` for a complete example.
+
 ## Run page scripts
 
 Set `javaScript: true` on a `Browser`, `Page` or one-shot `render` call. Each document gets its own QuickJS runtime. Scripts and host code see the same DOM through a bridge that passes data and document-local node identifiers.

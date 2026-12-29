@@ -301,6 +301,14 @@ test("data URL gradients retain vector geometry beside selectable text and a rot
   }
 })
 
+test("standalone -h shows help and -h with a value sets the viewport height", async () => {
+  const cli = (args, input) => command(process.execPath, ["dist/cli.js", ...args], input)
+  deepEqual(cli(["-h"]), cli(["--help"]))
+  const png = cli(["render", "-", "-", "-w", "120", "-h", "64"], "<p>Hello</p>")
+  const image = await loadImage(png)
+  deepEqual([image.width, image.height], [120, 64])
+})
+
 test("one-shot capture and CLI share the timeline and support separate feature flags", async () => {
   const source = html + motion,
     options = { viewport, compositor: true, time: 500 }

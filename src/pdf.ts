@@ -1,9 +1,9 @@
 import { createFragmentation, type PageRange } from "./fragmentation.js"
 import { visualBox } from "./compositor.js"
 import type { View } from "./view.js"
-import type { PDFOptions, Viewport } from "./public.js"
+import type { PDFOptions, PrintPreviewOptions, PrintPreviewPage, Viewport } from "./public.js"
 import type { Box } from "./types.js"
-import { paintTo } from "./paint.js"
+import { paint, paintTo } from "./paint.js"
 import { PDFContext, PDFResources } from "./pdf-context.js"
 
 const formats = {
@@ -62,19 +62,37 @@ function pageRanges(root: Box, height: number, limit: number) {
   return pages
 }
 
-export async function printPDF(view: View, options: PDFOptions): Promise<Uint8Array> {
-  const {
-    format = "document",
-    margin = 0,
-    media = "print",
-    background = "white",
-    title = view.document.title,
-    author,
-  } = options
+// Record interval endpoints once, even for overlapping or repeated ranges.
+function selectedSheets(ranges: string | undefined, count: number) {
+  if (ranges !== undefined && typeof ranges !== "string")
+    throw new TypeError("Expected pageRanges as a string")
+  const changes = new Int32Array(count + 1)
+  for (const token of ranges?.trim() ? ranges.split(",") : ["1-"]) {
+    const match = /^(?:(\d+)|(\d*)\s*-\s*(\d*))$/.exec(token.trim())
+    if (!match || !(match[1] || match[2] || match[3]))
+      throw new RangeError("Expected page numbers or ranges such as 1, 3-5, 8-")
+    const start = Number(match[1] || match[2] || 1)
+    const end = Number(match[1] || match[3] || Math.max(count, start))
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
+      throw new RangeError("Expected positive page numbers in ascending ranges")
+    if (start > count) continue
+    changes[start - 1]++
+    changes[Math.min(count, end)]--
+  }
+  const selected: number[] = []
+  for (let i = 0, active = 0; i < count; i++) {
+    active += changes[i]
+    if (active > 0) selected.push(i)
+  }
+  if (!selected.length) throw new RangeError("Page ranges select no sheets")
+  return selected
+}
+
+function printLayout(view: View, options: PDFOptions) {
+  const { format = "document", margin = 0, media = "print", background = "white" } = options
   if (!Number.isFinite(margin) || margin < 0)
     throw new RangeError("Expected a nonnegative PDF margin in points")
   if (media !== "print" && media !== "screen") throw new TypeError("Expected print or screen media")
-  const resources = new PDFResources(title, author)
   const fragmentation =
     options.fragmentation === false
       ? undefined
@@ -98,6 +116,49 @@ export async function printPDF(view: View, options: PDFOptions): Promise<Uint8Ar
       ? [{ start: 0, end: size.height }]
       : (fragmentation?.pages(root, Math.max(1, state.contentHeight), available) ??
         pageRanges(root, Math.max(1, state.contentHeight), available))
+  const selected = selectedSheets(options.pageRanges, pages.length)
+  function area(index: number) {
+    const { start, end } = pages[index]
+    return {
+      width: size.width,
+      height: format !== "document" && index === pages.length - 1 ? available : end - start,
+    }
+  }
+  return { state, paper, margin, scale, background, pages, selected, area }
+}
+
+export function previewSheets(view: View, options: PrintPreviewOptions): IterableIterator<PrintPreviewPage> {
+  const { state, paper, margin, scale, background, pages, selected, area } = printLayout(view, options)
+  const { renderer, scale: resolution = 1 } = options
+  if (!Number.isFinite(resolution) || resolution <= 0)
+    throw new RangeError("Expected a positive preview scale")
+  const layoutViewport = view.viewport
+  const sheet = { width: paper.width / scale, height: paper.height / scale, margin: margin / scale }
+  function* images() {
+    for (const index of selected) {
+      const { start, blank } = pages[index]
+      const png = paint(
+        state.root,
+        area(index),
+        {
+          scrollY: start,
+          background,
+          layoutViewport,
+          renderer,
+          scale: ((scale * 96) / 72) * resolution,
+        },
+        { ...sheet, blank },
+      )
+      yield { pageNumber: index + 1, pageCount: pages.length, png }
+    }
+  }
+  return images()
+}
+
+export async function printPDF(view: View, options: PDFOptions): Promise<Uint8Array> {
+  const { state, paper, margin, scale, background, pages, selected, area } = printLayout(view, options)
+  const resources = new PDFResources(options.title ?? view.document.title, options.author)
+  const outputIndex = new Map(selected.map((index, position) => [index, position]))
   const here = new URL(view.document.URL)
   function destination(href: string) {
     let url: URL
@@ -117,26 +178,35 @@ export async function printPDF(view: View, options: PDFOptions): Promise<Uint8Ar
       const box = el && state.boxes.get(el)?.[0]
       if (!box) return
       const point = visualBox(box)
-      const page = pages.findLastIndex((p) => !p.blank && p.start <= Math.max(point.y, 0))
-      if (page < 0) return
-      return { page, x: margin + point.x * scale, y: margin + (point.y - pages[page].start) * scale }
+      // Find the target in the original pagination before mapping into the
+      // export. A link to an omitted sheet must never land on its neighbor.
+      let low = 0,
+        high = pages.length
+      while (low < high) {
+        const mid = (low + high) >>> 1
+        if (pages[mid].start <= Math.max(point.y, 0)) low = mid + 1
+        else high = mid
+      }
+      let index = low - 1
+      while (index >= 0 && pages[index].blank) index--
+      const page = outputIndex.get(index)
+      if (page === undefined) return
+      return { page, x: margin + point.x * scale, y: margin + (point.y - pages[index].start) * scale }
     }
     if (/^(https?|mailto|tel):$/.test(url.protocol)) return url.href
     return undefined
   }
-  for (const { start, end, blank } of pages) {
+  for (const index of selected) {
+    const { start, blank } = pages[index]
     const page = resources.doc.addPage(paper)
     if (blank) continue
     page.save()
     page.translate(margin, margin)
     page.scale(scale, scale)
-    const area = {
-      width: size.width,
-      height: format !== "document" && start === pages.at(-1)!.start ? available : end - start,
-    }
-    page.clipRect(0, 0, area.width, area.height)
-    const ctx = new PDFContext(area, page, resources, destination)
-    paintTo(ctx, root, area, { scrollY: start, background, layoutViewport: view.viewport })
+    const clip = area(index)
+    page.clipRect(0, 0, clip.width, clip.height)
+    const ctx = new PDFContext(clip, page, resources, destination)
+    paintTo(ctx, state.root, clip, { scrollY: start, background, layoutViewport: view.viewport })
     page.restore()
   }
   return resources.doc.save()

@@ -95,6 +95,46 @@ test("blur includes offscreen input and is scaled in CSS pixels", async (t) => {
   }
 })
 
+test("fractional shadow chains keep their full reach at the layer and viewport edges", async (t) => {
+  const chain = "drop-shadow(1px 0 blue) ".repeat(6)
+  const page = await open(
+    t,
+    `<style>div{position:absolute;top:10px;left:10px;width:10px;height:20px;background:red;filter:${chain}}</style>
+     <div></div>`,
+  )
+  // Each 1.5-pixel shift can touch two columns. The last two columns
+  // carry 28 and 4 alpha units respectively over a white background.
+  for (const renderer of ["native", "skia-typescript"]) {
+    const capture = () => pixels(page.screenshot({ scale: 1.5, renderer }))
+    page.query("div").style.left = "10px"
+    const full = await capture()
+    near(full(41, 30), [251, 251, 255], 1)
+    page.query("div").style.left = -50 / 3 + "px"
+    const clipped = await capture()
+    near(clipped(0, 30), [227, 227, 255], 1)
+    near(clipped(1, 30), full(41, 30), 1)
+    near(clipped(2, 30), white)
+  }
+})
+
+test("a nested transformed shadow reaches the printed sheet from outside the page", async (t) => {
+  const chain = "drop-shadow(1px 0 blue) ".repeat(6)
+  const page = await open(
+    t,
+    `<style>
+      main,div{width:10px;height:10px}
+      main{position:absolute;left:-25px;top:10px;filter:brightness(1)}
+      div{transform-origin:0 0;transform:scale(1.5);background:red;filter:${chain}}
+    </style><main><div></div></main>`,
+    { compositor: true },
+  )
+  for (const at of await render(page)) {
+    const [r, g, b] = at(0, 15)
+    assert.ok(r < 220 && Math.abs(r - g) < 2 && b >= 250, "blue shadow at left edge")
+    near(at(5, 15), white)
+  }
+})
+
 test("nested translucent and filtered layers have independent origins", async (t) => {
   const page = await open(
     t,

@@ -30,7 +30,9 @@ export type TextLayoutOptions =
       fonts?: readonly { family: string; data: Uint8Array }[]
     }
 
-export interface PDFOptions {
+interface PrintOptions {
+  /** One-based sheets in document order, for example "1, 3-5, 8-". */
+  pageRanges?: string
   /** Override the page setting for column layout and paginated output. */
   fragmentation?: boolean
   /** Seek the document animation clock before print, in milliseconds. */
@@ -40,8 +42,25 @@ export interface PDFOptions {
   margin?: number
   media?: "print" | "screen"
   background?: string
+}
+
+export interface PDFOptions extends PrintOptions {
   title?: string
   author?: string
+}
+
+export interface PrintPreviewOptions extends PrintOptions {
+  renderer?: Renderer
+  /** Raster scale relative to 96 pixels per inch. */
+  scale?: number
+}
+
+export interface PrintPreviewPage {
+  /** One-based position in the complete document. */
+  pageNumber: number
+  /** Total sheets before page range selection, including parity blanks. */
+  pageCount: number
+  png: Uint8Array
 }
 
 /** The synchronous subset shared by host code and the isolated document. */
