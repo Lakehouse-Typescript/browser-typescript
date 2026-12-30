@@ -77,7 +77,10 @@
     "demo:atlas": "npm run build && node examples/atlas.mjs",
     "test:atlas:parity": "npm run build && node scripts/atlas-parity.mjs",
     "demo:advanced": "npm run build && node examples/advanced.mjs",
-    "test:advanced:parity": "npm run build && node scripts/advanced-parity.mjs"
+    "test:advanced:parity": "npm run build && node scripts/advanced-parity.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "dependencies": {
     "@napi-rs/canvas": ">=1",
@@ -91,6 +94,7 @@
   "devDependencies": {
     "@types/jsdom": ">=28",
     "@types/node": ">=22",
+    "oxlint": ">=1.95.0",
     "playwright": ">=1.50",
     "prettier": ">=3",
     "typescript": ">=5.9"
