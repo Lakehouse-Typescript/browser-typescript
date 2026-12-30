@@ -7,8 +7,11 @@ import { realpath, writeFile } from "node:fs/promises"
 import type { Renderer, PDFOptions } from "./public.js"
 import type { ResourceOptions } from "./resource-options.js"
 
+const invokedName = process.argv[1]?.split(/[\\/]/).pop()
+const cliName = invokedName === "browser-typescript" ? invokedName : "browser-ts"
+
 const help =
-  "Usage: browser-ts <command> <file | URL | -> [output] [options]\n" +
+  `Usage: ${cliName} <command> <file | URL | -> [output] [options]\n` +
   "\n" +
   "  pdf          Write a searchable PDF to output (or - for stdout)\n" +
   "  render       Write a PNG screenshot to output (or - for stdout)\n" +
@@ -50,8 +53,8 @@ const help =
   "  --help                  Show this help (-h when used alone)\n" +
   "  --version               Print the package version\n" +
   "\nExamples:\n" +
-  "  browser-ts text index.html --selector main\n" +
-  "  browser-ts render index.html page.png -w 1280 -h 720\n"
+  `  ${cliName} text index.html --selector main\n` +
+  `  ${cliName} render index.html page.png -w 1280 -h 720\n`
 
 async function stdin() {
   const chunks: Buffer[] = []
@@ -230,9 +233,11 @@ async function main() {
         console.log(page.content())
         break
     }
-    if (command !== "inspect")
-      for (const error of [...page.errors, ...page.scriptErrors])
-        console.error("browser-ts: " + error.message + " (" + error.url.slice(0, 160) + ")")
+    if (command !== "inspect") {
+      for (const error of [...page.errors, ...page.scriptErrors]) {
+        console.error(`${cliName}: ${error.message} (${error.url.slice(0, 160)})`)
+      }
+    }
   } finally {
     page.close()
   }
@@ -240,8 +245,8 @@ async function main() {
 
 main().catch((error) => {
   if (error instanceof Error && "code" in error && error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
-    error.message = error.message.split(". To specify a positional argument")[0] + "\nRun browser-ts --help for usage."
+    error.message = error.message.split(". To specify a positional argument")[0] + `\nRun ${cliName} --help for usage.`
   }
-  console.error("browser-ts: " + (error instanceof Error ? error.message : String(error)))
+  console.error(`${cliName}: ` + (error instanceof Error ? error.message : String(error)))
   process.exitCode = 1
 })
