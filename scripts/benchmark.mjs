@@ -112,6 +112,53 @@ async function* workloads(Page) {
   } finally {
     styled.close()
   }
+
+  const scoped = await pageWith(
+    "<!doctype html><style>" +
+      Array.from(
+        { length: 100 },
+        (_, i) => `.feed > .row.indent-${i}{margin-left:${i}px}.theme-${i} .label{padding-left:${i}px}`,
+      ).join("") +
+      '</style><section class="feed">' +
+      Array.from(
+        { length: 1000 },
+        (_, i) => `<div class="row indent-${i % 100}"><span class="label">Trail ${i}</span></div>`,
+      ).join("") +
+      "</section>",
+  )
+  try {
+    const feed = scoped.query("section")
+    const rows = scoped.queryAll(".row")
+    const last = rows.at(-1).firstElementChild
+    yield [
+      "Edit 200 scoped class rules",
+      (i) => {
+        feed.className = "feed theme-" + (i % 100)
+        rows[0].className = "row indent-" + ((i + 1) % 100)
+        return [scoped.boundingBox(rows[0]), scoped.boundingBox(last), scoped.documentSize]
+      },
+    ]
+  } finally {
+    scoped.close()
+  }
+
+  const bullets = await pageWith(
+    "<!doctype html><style>section{padding-left:32px}div{display:list-item}</style><section>" +
+      "<div>Lake trail</div>".repeat(600) +
+      "</section>",
+  )
+  try {
+    const last = bullets.query("div:last-child")
+    yield [
+      "Resize 600 CSS list items",
+      (i) => {
+        bullets.resize({ width: i % 2 ? 900 : 490, height: 580 })
+        return [bullets.documentSize, bullets.boundingBox(last), bullets.text(last)]
+      },
+    ]
+  } finally {
+    bullets.close()
+  }
 }
 
 function median(times) {

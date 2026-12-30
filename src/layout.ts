@@ -595,10 +595,12 @@ export class Layout {
     return Math.max(0, y)
   }
 
-  private marker(box: Box) {
-    const { style, element, content: c } = box
-    const type = style["list-style-type"]
-    if (type === "none") return
+  private ordinal(element: Element) {
+    // Only li elements take part in HTML numbering. Other CSS list items
+    // use the default ordinal and would miss the sibling cache every time.
+    if (element.localName !== "li") {
+      return 1
+    }
     const list = element.parentElement
     if (list && !this.ordinals.has(element)) {
       const children = Array.from(list.children).filter((child) => child.localName === "li")
@@ -614,8 +616,21 @@ export class Layout {
         ordinal += step
       }
     }
-    const index = this.ordinals.get(element) ?? 1
-    const text = type === "decimal" ? index + "." : type === "circle" ? "◦" : type === "square" ? "▪" : "•"
+    return this.ordinals.get(element) ?? 1
+  }
+
+  private marker(box: Box) {
+    const { style, element, content: c } = box
+    const type = style["list-style-type"]
+    if (type === "none") return
+    let text = "•"
+    if (type === "decimal") {
+      text = this.ordinal(element) + "."
+    } else if (type === "circle") {
+      text = "◦"
+    } else if (type === "square") {
+      text = "▪"
+    }
     const width = measure(text, style)
     box.children.unshift({
       kind: "text",

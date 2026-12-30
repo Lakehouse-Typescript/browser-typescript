@@ -7,10 +7,17 @@ import { syntaxCache } from "./css-cache.js"
 
 export type Declaration = Pick<PostCSSDeclaration, "prop" | "value" | "important" | "source">
 
+interface ClassSubject {
+  tag: string
+  classes: string[]
+  ancestor?: string
+  direct: boolean
+}
+
 interface Query {
   query: string
   specificity: ReturnType<typeof calculate>
-  index?: "tag" | "id" | "class"
+  index?: "tag" | "id" | "class" | ClassSubject
 }
 const sheetCache = syntaxCache<ChildNode[]>(64 * 1024)
 const selectorCache = syntaxCache<Query[]>(64 * 1024)
@@ -27,14 +34,41 @@ function simpleQuery(query: string): Query | undefined {
   return undefined
 }
 
+// Index a class compound such as div.row.active, optionally scoped by a
+// single tag, ID or class. Only accept complete, unescaped selectors here.
+function indexedQuery(query: string): Query | undefined {
+  const simple = simpleQuery(query)
+  if (simple || !query.includes(".")) {
+    return simple
+  }
+  const parts = query.replace(/[\t\n\f\r ]+/g, " ").split(/( ?> ?| )/, 4)
+  const subject = parts.at(-1)!
+  if (parts.length > 3 || !/^(?:[a-z][a-z0-9-]*)?(?:\.[A-Za-z_][\w-]*)+$/.test(subject)) {
+    return undefined
+  }
+  const ancestor = parts.length === 3 ? simpleQuery(parts[0]) : undefined
+  if (parts.length === 3 && !ancestor) {
+    return undefined
+  }
+  const [tag, ...classes] = subject.split(".")
+  const { A, B, C } = ancestor?.specificity ?? { A: 0, B: 0, C: 0 }
+  return {
+    query,
+    index: { tag, classes, ancestor: ancestor?.query, direct: parts[1]?.includes(">") ?? false },
+    specificity: { A, B: B + classes.length, C: C + Number(!!tag) },
+  }
+}
+
 function parseQueries(selector: string): Query[] {
-  const simple = simpleQuery(selector)
-  if (simple) return [simple]
+  const indexed = indexedQuery(selector)
+  if (indexed) {
+    return [indexed]
+  }
   return selectorParser()
     .astSync(selector)
     .nodes.map((s) => {
       const query = s.toString().trim()
-      return simpleQuery(query) ?? { query, specificity: calculate(query) }
+      return indexedQuery(query) ?? { query, specificity: calculate(query) }
     })
 }
 
@@ -66,6 +100,113 @@ function compare(a: Block, b: Block) {
 
 function append(blocks: Block[], rules?: Block[]) {
   if (rules) for (const rule of rules) blocks.push(rule)
+}
+
+// Keep just the current parent's keys and visit its ancestors on demand.
+// Even when many selectors end in the same class, siblings share one walk.
+function scopeMatcher(identifier: (name: string) => string) {
+  const parentKeys = new Set<string>()
+  const outerKeys = new Set<string>()
+  let previous: Element | null = null
+  let next: Element | null = null
+
+  function add(keys: Set<string>, element: Element) {
+    keys.add(element.localName)
+    const id = element.getAttributeNS(null, "id")
+    if (id) {
+      keys.add("#" + identifier(id))
+    }
+    const value = element.getAttributeNS(null, "class")
+    if (value) {
+      for (const name of identifier(value).split(/[\t\n\f\r ]+/)) {
+        keys.add("." + name)
+      }
+    }
+  }
+
+  return (parent: Element | null, key: string, direct: boolean) => {
+    if (!parent) {
+      return false
+    }
+    if (previous !== parent) {
+      parentKeys.clear()
+      outerKeys.clear()
+      add(parentKeys, parent)
+      previous = parent
+      next = parent.parentElement
+    }
+    if (parentKeys.has(key)) {
+      return true
+    }
+    if (direct) {
+      return false
+    }
+    while (!outerKeys.has(key) && next) {
+      add(outerKeys, next)
+      next = next.parentElement
+    }
+    return outerKeys.has(key)
+  }
+}
+
+function classIndex(identifier: (name: string) => string) {
+  const simple = new Map<string, Block[]>()
+  const compounds = new Map<string, (ClassSubject & { blocks: Block[] })[]>()
+  const inScope = scopeMatcher(identifier)
+  function add(subject: ClassSubject, blocks: Block[]) {
+    // Prefer a short candidate list for both .row.active and .active.row.
+    // Repeating a class affects specificity but needs only one membership test.
+    const names = subject.classes.map(identifier)
+    let key = names[0]
+    for (const name of names) {
+      if ((compounds.get(name)?.length ?? 0) < (compounds.get(key)?.length ?? 0)) {
+        key = name
+      }
+    }
+    const classes = names.filter((name) => name !== key)
+    const rules = compounds.get(key) ?? []
+    const ancestor = subject.ancestor && identifier(subject.ancestor)
+    rules.push({ ...subject, ancestor, classes, blocks })
+    compounds.set(key, rules)
+  }
+  function match(element: Element, blocks: Block[]) {
+    if (!simple.size && !compounds.size) {
+      return
+    }
+    const value = element.getAttributeNS(null, "class")
+    if (!value) {
+      return
+    }
+    const names = identifier(value).split(/[\t\n\f\r ]+/)
+    if (!compounds.size) {
+      for (const name of names.length === 1 ? names : new Set(names)) {
+        append(blocks, simple.get(name))
+      }
+      return
+    }
+    const unique = new Set(names)
+    const parent = element.parentElement
+    for (const name of unique) {
+      append(blocks, simple.get(name))
+      const rules = compounds.get(name)
+      if (!rules) {
+        continue
+      }
+      for (const rule of rules) {
+        if (rule.tag && rule.tag !== element.localName) {
+          continue
+        }
+        if (!rule.classes.every((key) => unique.has(key))) {
+          continue
+        }
+        if (rule.ancestor && !inScope(parent, rule.ancestor, rule.direct)) {
+          continue
+        }
+        append(blocks, rule.blocks)
+      }
+    }
+  }
+  return { simple, add, match }
 }
 
 export function sameLayer(a: Block, b?: Block) {
@@ -171,13 +312,14 @@ export function cascade(
   medium: "screen" | "print" = "screen",
 ) {
   const matched = new Map<Element, Block[]>()
+  const quirks = document.compatMode === "BackCompat"
+  const identifier = (name: string) => (quirks ? name.replace(/[A-Z]/g, (c) => c.toLowerCase()) : name)
+  const classes = classIndex(identifier)
   const indexed = {
     tag: new Map<string, Block[]>(),
     id: new Map<string, Block[]>(),
-    class: new Map<string, Block[]>(),
+    class: classes.simple,
   }
-  const quirks = document.compatMode === "BackCompat"
-  const identifier = (name: string) => (quirks ? name.replace(/[A-Z]/g, (c) => c.toLowerCase()) : name)
   let sourceOrder = 0
   const root: Layer = { order: 0 }
   const inlineNormal: Layer = { order: Infinity }
@@ -226,6 +368,10 @@ export function cascade(
           for (const block of blocks) {
             block.source = { owner, sheetIndex, selector: query, layer: layer.name }
           }
+        if (typeof index === "object") {
+          classes.add(index, blocks)
+          continue
+        }
         if (index) {
           const key = index === "tag" ? query : identifier(query.slice(1))
           const list = indexed[index].get(key)
@@ -308,14 +454,7 @@ export function cascade(
       const id = element.getAttributeNS(null, "id")
       if (id) append(blocks, indexed.id.get(identifier(id)))
     }
-    if (indexed.class.size) {
-      const value = element.getAttributeNS(null, "class")
-      if (value) {
-        const names = identifier(value).split(/[\t\n\f\r ]+/)
-        for (const name of names.length === 1 ? names : new Set(names))
-          append(blocks, indexed.class.get(name))
-      }
-    }
+    classes.match(element, blocks)
     if (inline.length) {
       let extra = inlineBlocks.get(inline)
       if (!extra) {

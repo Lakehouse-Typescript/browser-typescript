@@ -4,6 +4,32 @@ import { createCanvas } from "@napi-rs/canvas"
 import { Page } from "browser-typescript"
 import { measure } from "../dist/paint-text.js"
 
+test("CSS list markers skip repeated sibling scans and preserve mixed list numbering", async (t) => {
+  const page = new Page()
+  t.after(() => page.close())
+  await page.setContent(`<!doctype html><style>
+    div { display:list-item; list-style-type:square }
+    .number { list-style-type:decimal }
+    .dot { list-style-type:disc }
+  </style><ol reversed start="9">
+    <div>Square</div><li class="dot" value="11">Dot</li>
+    <div class="number">Row</div><li>End</li>
+  </ol>`)
+  const list = page.query("ol")
+  const children = list.children
+  let scans = 0
+  Object.defineProperty(list, "children", {
+    get() {
+      scans++
+      return children
+    },
+  })
+  assert.equal(page.text(list), "▪ Square\n• Dot\n1. Row\n10. End")
+  assert.ok(scans <= 1, `scanned the same list ${scans} times`)
+  children[1].value = 4
+  assert.equal(page.text(list), "▪ Square\n• Dot\n1. Row\n3. End")
+})
+
 test("numeric and mixed label widths match the native ruler across all bundled faces and spacing modes", () => {
   const ctx = createCanvas(1, 1).getContext("2d")
   ctx.lang = "en"

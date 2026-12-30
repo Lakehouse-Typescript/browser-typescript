@@ -1,9 +1,68 @@
 import { deepEqual, equal, notEqual } from "node:assert/strict"
 import { test } from "node:test"
 import { JSDOM } from "jsdom"
+import { calculate } from "specificity"
+import { cascade } from "../dist/css-cascade.js"
 import { computeStyles, length } from "../dist/style.js"
 
 const viewport = { width: 640, height: 480 }
+
+test("compound class matches and specificity agree with the DOM across scopes and edits", () => {
+  const queries = [
+    ".row.active",
+    ".active.row",
+    ".row.row",
+    "div.row.active",
+    "span.row",
+    "section > .row",
+    ".feed\t>\n.row.active",
+    "#List .active.row",
+    "#List>div.row",
+    ".Feed .Row",
+    ".row .active",
+    "div .row",
+    ".k.row",
+    "svg > .icon",
+    "lineargradient.icon",
+    ".row[data-id]",
+    ".row.a\\:b",
+    ".feed > div .row",
+  ]
+  const css = queries.map((query, i) => query + "{margin-left:" + i + "px}").join("")
+  for (const doctype of ["<!doctype html>", ""]) {
+    const { document } = new JSDOM(
+      doctype +
+        "<style>" +
+        css +
+        ".row.active, :unknown-pseudo{color:red}</style>" +
+        '<section class="feed" id="list"><div class="active row row K a:b" data-id>' +
+        '<span class="row active"></span></div><div class="row active"></div></section>' +
+        '<aside><div class="Row Active"></div></aside><svg><linearGradient class="icon"/></svg>',
+    ).window
+    function verify() {
+      const elements = new Set(document.querySelectorAll("*"))
+      const expected = queries.map((query) => new Set(document.querySelectorAll(query)))
+      const match = cascade(document, viewport, new Map(), elements)
+      for (const el of elements) {
+        const actual = match(el, []).sort((a, b) => a.sourceOrder - b.sourceOrder)
+        const selected = queries.filter((_, i) => expected[i].has(el))
+        deepEqual(
+          actual.map((block) => block.source.selector),
+          selected,
+        )
+        deepEqual(
+          actual.map((block) => block.specificity),
+          selected.map((query) => calculate(query)),
+        )
+      }
+    }
+    verify()
+    document.querySelector("section").className = "other"
+    document.querySelector("aside").append(document.querySelector("div"))
+    document.querySelector("span").className = "row"
+    verify()
+  }
+})
 
 test("repeated rows share styles only when their cascade and inherited context match", () => {
   const row = '<li><label style="padding: 2px !important">Text</label><input type=checkbox></li>'
