@@ -37,7 +37,7 @@ export interface SizeTrace {
   content: number
 }
 
-interface ClipTrace {
+export interface ClipTrace {
   element: string
   x: boolean
   y: boolean
@@ -46,7 +46,7 @@ interface ClipTrace {
   rounded: boolean
 }
 
-interface FragmentTrace {
+export interface FragmentTrace {
   /** Border box and content box in document coordinates. */
   rect: Rect
   content: Rect

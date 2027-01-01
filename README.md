@@ -2,7 +2,7 @@
 
 Open a page in Node.js, follow links and fill in forms. You can inspect the CSS behind a layout, take a PNG screenshot or save a searchable PDF. Control the DOM directly from Node.js or enable classic page scripts in an isolated QuickJS runtime.
 
-Node.js 22.22.2+, 24.15+ or 26+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.22.2+, 24.15+ or 26+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/browser-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ![Field Atlas, a responsive guide to Lake Silvaplana rendered by the engine](examples/guide.png)
 
@@ -76,3 +76,15 @@ The code uses the [Apache License 2.0](LICENSE). The [Liberation fonts](fonts/OF
 After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `browser-ts`.
 
 Use `node dist/cli.js text examples/guide.html --selector h1` to print `Lake Silvaplana`. A standalone `-h` opens help. In a render command, `-h 720` sets the viewport height to 720 pixels.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `browser-ts` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/browser-ts" --version
+```

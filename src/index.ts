@@ -9,7 +9,7 @@ export {
   type NavigationOptions,
   type Link,
 } from "./browser.js"
-export type { Inspection, InspectOptions, SizeTrace } from "./inspect-types.js"
+export type { Inspection, InspectOptions, SizeTrace, FragmentTrace, ClipTrace } from "./inspect-types.js"
 export type { Cascade, DeclarationSource, DeclarationTrace, PropertyTrace } from "./css-inspect-types.js"
 export type {
   AnimationHandle,
