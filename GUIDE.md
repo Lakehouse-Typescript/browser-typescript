@@ -144,7 +144,7 @@ if (target && !button.contains(target)) {
 }
 ```
 
-The array includes transparent boxes that can intercept clicks. It skips clipped regions, hidden boxes and elements with `pointer-events: none`. The document element comes last for an in-viewport point. A point outside the viewport returns an empty array. Use `page.hitTest()` for the click target because text in a `display: contents` element can receive a click without producing a box.
+The array includes transparent boxes that can intercept clicks. It skips clipped regions, hidden boxes and elements with `pointer-events: none`. The document element comes last for an in-viewport point. A point outside the viewport returns an empty array. Use `page.hitTest()` for the click target because text in a `display: contents` element can receive clicks even when the element itself generates zero boxes.
 
 ## Choose a renderer
 

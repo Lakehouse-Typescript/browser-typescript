@@ -17,7 +17,7 @@ The engine renders HTML and CSS in Node.js. Use it for server-rendered documents
 
 `historyLimit` defaults to 32 entries per tab. `page.history` lists the URLs. `canGoBack` and `canGoForward` reflect the active entry. Normal navigation discards the forward branch. Use `{ replace: true }` to update the current entry. Fragment links within a document preserve the DOM and dispatch `hashchange`.
 
-The latest navigation wins. Use `page.stop()` or pass an `AbortSignal` in `{ signal }` to interrupt a request. A failed load keeps the previous page active. HTTP error pages render with their response status.
+The latest navigation wins. Use `page.stop()` or pass an `AbortSignal` in `{ signal }` to interrupt a request. The previous page stays active until the new load succeeds. HTTP error pages render with their response status.
 
 ## Page scripts
 
@@ -58,7 +58,7 @@ Update text, attributes, inline declarations, style element text or control valu
 
 All measurements use CSS pixels. DOM `getBoundingClientRect()`, `getClientRects()`, `document.elementFromPoint()` and `document.elementsFromPoint()` use viewport coordinates. Add the scroll offsets to convert viewport points to document points.
 
-The host DOM and page scripts expose `clientWidth` and `clientHeight` for the untransformed padding box, rounded to whole CSS pixels. `clientLeft` and `clientTop` report the border insets. The viewport dimensions come from the document element in standards mode and the body in quirks mode. The renderer does not reserve space for scrollbars.
+The host DOM and page scripts expose `clientWidth` and `clientHeight` for the untransformed padding box, rounded to whole CSS pixels. `clientLeft` and `clientTop` report the border insets. The viewport dimensions come from the document element in standards mode and the body in quirks mode. The renderer uses the full viewport width and height for layout.
 
 Screenshots, hit testing and paint inspection share stacking order. A positioned ancestor with `z-index: auto` lets a child compete with outside layers. Use `z-index: 0` on a positioned ancestor or `isolation: isolate` to keep the child inside its own group. Negative layers stay above their stacking context’s background and can appear behind intervening ancestors.
 
@@ -119,6 +119,6 @@ The loader accepts HTTP, HTTPS, data URLs and explicitly rooted local files. It 
 | `maxAssets`     | 128             | Unique asset jobs per document, including stylesheet imports and inline SVG.                                                                                                                                                 |
 | `maxAssetBytes` | 32 MiB          | Combined asset byte budget.                                                                                                                                                                                                  |
 
-The loader follows up to ten redirects, processes up to six asset jobs at once and limits CSS import depth to eight. Each decoded image fits within 16,384 pixels per side and 16,777,216 pixels total. The combined image budget is 33,554,432 pixels. Failed assets are recorded in `page.errors`, and the page continues rendering.
+The loader follows up to ten redirects, processes up to six asset jobs at once and limits CSS import depth to eight. Each decoded image fits within 16,384 pixels per side and 16,777,216 pixels total. The combined image budget is 33,554,432 pixels. Rendering continues as `page.errors` collects asset load errors.
 
 Treat this as a document renderer inside your application’s trust boundary. Use a restricted transport and process-level isolation when accepting external URLs or untrusted markup. The subresource setting applies to styles, images and linked scripts. Top-level navigation and form destinations use the application’s transport.
