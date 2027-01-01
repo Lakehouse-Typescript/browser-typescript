@@ -1,5 +1,7 @@
 # Web Platform Tests
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Features](FEATURES.md) · [Guide](GUIDE.md)
+
 Run a small, reproducible set of [Web Platform Tests](https://web-platform-tests.org/) from the checkout. The tests, reference pages, scripts, Ahem font and license in [test/wpt](test/wpt/) come directly from [upstream revision 61c600e](https://github.com/web-platform-tests/wpt/tree/61c600e7c9397b4b131ca7b569105c50eb7f16aa). The [local manifest](test/wpt/manifest.json) lists both selections and the SHA-256 digest of each upstream file. The runner verifies the bundled files before each run.
 
 ```sh

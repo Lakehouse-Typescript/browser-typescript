@@ -1,5 +1,9 @@
 # Browser TypeScript feature guide
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
+
+[Pages and navigation](#pages-and-navigation) · [Page scripts](#page-scripts) · [Inspect and interact](#inspect-and-interact) · [Screenshot output](#screenshot-output) · [Canvas, text and print](#canvas-text-and-print) · [Transforms, SVG and animation](#transforms-svg-and-animation) · [Filters, web fonts and fragmentation](#filters-web-fonts-and-fragmentation) · [Rendering scope](#rendering-scope) · [Loading and limits](#loading-and-limits)
+
 The engine renders HTML and CSS in Node.js. Use it for server-rendered documents, local previews, offline fixtures, interactive forms and image generation. Control the document from the host or enable classic page scripts. For an app that needs a complete browser environment, supply a rendered HTML snapshot.
 
 ## Pages and navigation

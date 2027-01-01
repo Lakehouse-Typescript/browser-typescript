@@ -1,6 +1,8 @@
 # Browser page API and rendering guide
 
-[Quick start](README.md) · [Forms](#navigate-and-submit-a-form) · [CLI](#command-line) · [Layout and rendering](#how-it-works) · [Development](#development)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI quick reference](README.md#command-line) · [Features](FEATURES.md)
+
+[Forms](#navigate-and-submit-a-form) · [CLI](#command-line) · [Layout and rendering](#how-it-works) · [Development](#development)
 
 ## Work with a page
 

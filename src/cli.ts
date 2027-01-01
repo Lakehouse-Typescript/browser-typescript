@@ -51,7 +51,7 @@ const help =
   "  --assets <policy>       same-origin (default), all, or none\n" +
   "  --timeout <ms>          Request timeout (15000)\n" +
   "  --help                  Show this help (-h when used alone)\n" +
-  "  --version               Print the package version\n" +
+  "  --version               Print the installed version\n" +
   "\nExamples:\n" +
   `  ${cliName} text index.html --selector main\n` +
   `  ${cliName} render index.html page.png -w 1280 -h 720\n`
