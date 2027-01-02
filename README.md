@@ -1,4 +1,4 @@
-# Browser TypeScript
+# Browser TypeScript - Capture web pages as PNGs and searchable PDFs
 
 Open a page in Node.js, follow links and fill in forms. You can inspect the CSS behind a layout, take a PNG screenshot or save a searchable PDF. Control the DOM directly from Node.js or enable classic page scripts in an isolated QuickJS runtime.
 
