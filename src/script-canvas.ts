@@ -1,5 +1,5 @@
 import type { View } from "./view.js"
-import { peer } from "./peers.js"
+import { loadCanvas } from "./renderers.js"
 
 const paths = "moveTo lineTo rect roundRect arc arcTo ellipse bezierCurveTo quadraticCurveTo closePath".split(
   " ",
@@ -32,13 +32,12 @@ export class CanvasBridge {
     if (!this.view.canvasEnabled) throw new Error("Enable canvas to use 2D drawing")
     const win = this.view.dom.window
     if (key === "path") {
-      const { Path2D } = peer<{ Path2D: new (source?: string | object) => object }>("canvas-typescript")
+      const { Path2D } = loadCanvas()
       const source = args[0]
-      return this.#store(
-        new Path2D(
-          typeof source === "number" ? this.#object(source) : source == null ? undefined : String(source),
-        ),
-      )
+      const input =
+        typeof source === "number" ? this.#object(source) : source == null ? undefined : String(source)
+      if (typeof input === "object" && !(input instanceof Path2D)) throw new TypeError("Expected a path")
+      return this.#store(new Path2D(input))
     }
     if (key === "resource") {
       const [id, method, ...params] = args

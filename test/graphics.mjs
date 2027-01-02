@@ -1,4 +1,4 @@
-// Local integration tests for the optional graphics peers and Poppler.
+// Local integration checks use Poppler to inspect the rendered PDF.
 import { test } from "node:test"
 import { deepEqual, equal, notEqual, ok, match, doesNotMatch, throws } from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
@@ -442,7 +442,7 @@ const svgURL = (content, attributes = "") =>
   encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${content}</svg>`)
 
 test("SVG resources retain intrinsic sizing and produce pixels only for visible raster draws", async (t) => {
-  const { SVGDocument } = await import("svg-typescript")
+  const { SVGDocument } = await import("browser-typescript/svg")
   const raster = t.mock.method(SVGDocument.prototype, "toImage")
   const art = svgURL('<rect width="30" height="20" fill="red"/>', 'viewBox="0 0 30 20"')
   const fallback = svgURL('<rect width="300" height="150" fill="blue"/>')
@@ -480,7 +480,7 @@ test("SVG resources retain intrinsic sizing and produce pixels only for visible 
 })
 
 test("canvas draws a hidden SVG at intrinsic dimensions and reuses its pixels for patterns", async (t) => {
-  const { SVGDocument } = await import("svg-typescript")
+  const { SVGDocument } = await import("browser-typescript/svg")
   const raster = t.mock.method(SVGDocument.prototype, "toImage")
   const art = svgURL(
     '<rect width="20" height="20" fill="red"/><rect x="20" width="20" height="20" fill="blue"/>',
@@ -514,7 +514,7 @@ test("canvas draws a hidden SVG at intrinsic dimensions and reuses its pixels fo
 })
 
 test("deferred SVG rasterization preserves load-time validation and asset budgets", async (t) => {
-  const { SVGDocument } = await import("svg-typescript")
+  const { SVGDocument } = await import("browser-typescript/svg")
   const raster = t.mock.method(SVGDocument.prototype, "toImage", () => {
     throw Error("Unexpected rasterization")
   })

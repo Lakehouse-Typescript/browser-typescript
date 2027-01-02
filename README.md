@@ -37,7 +37,7 @@ The [route demo](examples/rendering.mjs) opens an [interactive trail profile](ex
 
 [![Ridge route elevation chart, drawn in the HTML canvas](examples/trail.png)](examples/rendering.html)
 
-[Build the rendering packages](GUIDE.md#build-the-rendering-packages) to try the demo. Each feature is opt-in. Choose `canvas: true` for HTML canvases, `textLayout: "text-layout-typescript"` for OpenType shaping, and `await page.pdf()` for print output.
+Run `npm run demo:rendering` to [draw and print the chart](GUIDE.md#draw-and-print-the-same-page). Each feature is opt-in. Choose `canvas: true` for HTML canvases, `textLayout: "text-layout-typescript"` for OpenType shaping, and `await page.pdf()` for print output.
 
 ## Pause a cable car over the lake
 
@@ -45,7 +45,13 @@ Open [The lake crossing](examples/graphics.html) and click the cabin to pause th
 
 [![Red cable car crossing an alpine lake halfway through the ride](examples/crossing.png)](examples/graphics.html)
 
-[Build the graphics packages](GUIDE.md#capture-an-animation) and run `npm run demo:graphics`. Use `graphics: true` for 2D transforms, SVG scenes and a document timeline, or enable each feature separately. Call `page.seek(3000)` to jump to the three-second mark, halfway across the lake.
+[Capture the animation](GUIDE.md#capture-an-animation) with `npm run demo:graphics`. Use `graphics: true` for 2D transforms, SVG scenes and a document timeline, or enable each feature separately. Call `page.seek(3000)` to jump to the three-second mark, halfway across the lake.
+
+## Animate the 2006 World Cup final
+
+Run `npm run demo:berlin` and open `build/berlin/berlin.html`. Click the poster or press Space to freeze the ball above the Olympiastadion. The [example](examples/berlin.mjs) draws the stadium and football as SVG layers, loads a local font and checks that the animation loops back to the opening frame.
+
+Use `npm run demo:berlin -- --video` with FFmpeg to export a five-second MP4. The video encoder receives raw RGBA frames from `page.captureFrame()`. Add `--bench` to compare capture times and verify every sampled pixel against the decoded PNG.
 
 ## Print a coastal journal
 
@@ -53,7 +59,7 @@ Open [The lake crossing](examples/graphics.html) and click the cabin to pause th
 
 [![A striped lighthouse and a sailboat at sunset in the Field Atlas coastal journal](examples/tides.png)](examples/advanced.html)
 
-[Build all eleven packages](GUIDE.md#print-a-coastal-journal) and run `npm run demo:advanced`. The [demo](examples/advanced.mjs) saves both screen views and a two-page PDF. Set `advancedRendering: true` for the group or select `filters`, `fontLoading` and `fragmentation` individually.
+[Print the coastal journal](GUIDE.md#print-a-coastal-journal) with `npm run demo:advanced`. The [demo](examples/advanced.mjs) saves both screen views and a two-page PDF. Set `advancedRendering: true` for the group or select `filters`, `fontLoading` and `fragmentation` individually.
 
 ## Plan a trip through the Bernese Oberland
 
@@ -61,7 +67,7 @@ Open [The lake crossing](examples/graphics.html) and click the cabin to pause th
 
 [![The Field Atlas planner with Alpine illustrations, saved stops and a route across the map](examples/atlas-preview.png)](GUIDE.md#run-field-atlas)
 
-Run `npm run build:atlas` and open `build/atlas/index.html` in a browser. The page includes its font, artwork and scripts for offline use. With [the rendering packages linked](GUIDE.md#print-a-coastal-journal), `npm run demo:atlas` replays the trip in Node.js and exports the itinerary as an A4 PDF.
+Run `npm run build:atlas` and open `build/atlas/index.html` in a browser. The page includes its font, artwork and scripts for offline use. Run `npm run demo:atlas` to replay the trip in Node.js and export the itinerary as an A4 PDF.
 
 ## Use the library
 
@@ -71,9 +77,39 @@ To embed the browser in another project, run `npm pack` here and install the res
 
 The code uses the [Apache License 2.0](LICENSE). The [Liberation fonts](fonts/OFL.txt) and the [Space Grotesk example font](examples/Space-Grotesk-OFL.txt) use the SIL Open Font License 1.1.
 
+## Rendering modules
+
+One install includes the browser and ten modules. Import the part you need directly. Each module has its own entry point, examples and tests.
+
+```ts
+import { createCanvas } from "browser-typescript/canvas"
+import { parseSVG } from "browser-typescript/svg"
+
+const icon = parseSVG('<svg width="16" height="16"><circle cx="8" cy="8" r="7" fill="teal"/></svg>')
+const canvas = createCanvas(32, 32)
+const context = canvas.getContext("2d")
+context.drawImage(icon.toImage(), 8, 8)
+const png = canvas.toBuffer()
+```
+
+| Import                                                              | Use it to                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------- |
+| [`browser-typescript/canvas`](docs/canvas.md)                       | Draw charts, paths and labels with Canvas 2D         |
+| [`browser-typescript/svg`](docs/svg.md)                             | Parse SVG and export PNG or vector PDF               |
+| [`browser-typescript/skia`](docs/skia.md)                           | Rasterize shapes and text into pixels on the CPU     |
+| [`browser-typescript/pdf`](docs/pdf.md)                             | Write searchable, linked pages from drawing commands |
+| [`browser-typescript/text-layout`](docs/text-layout.md)             | Shape and wrap multilingual paragraphs               |
+| [`browser-typescript/font-loading`](docs/font-loading.md)           | Select and load fonts from CSS                       |
+| [`browser-typescript/compositor`](docs/compositor.md)               | Position layers and hit-test transformed shapes      |
+| [`browser-typescript/web-animations`](docs/web-animations.md)       | Seek through keyframes on a controlled clock         |
+| [`browser-typescript/filter-effects`](docs/filter-effects.md)       | Apply CSS filters to RGBA pixels                     |
+| [`browser-typescript/css-fragmentation`](docs/css-fragmentation.md) | Plan page breaks and balance columns                 |
+
+To migrate an existing project, install the browser archive once and update each import, for example `canvas-typescript` becomes `browser-typescript/canvas`. Existing browser options such as `renderer: "skia-typescript"` and `textLayout: "text-layout-typescript"` keep their names.
+
 ## Command line
 
-After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `browser-ts`.
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed commands are `browser-ts` for pages, `skia-ts` for raster drawings, `svg-ts` for SVG files and `pdf-ts` for JSON drawings. Each command also has a `-typescript` alias.
 
 Use `node dist/cli.js text examples/guide.html --selector h1` to print `Lake Silvaplana`. A standalone `-h` opens help. In a render command, `-h 720` sets the viewport height to 720 pixels.
 

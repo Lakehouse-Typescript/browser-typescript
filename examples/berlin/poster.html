@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1440" />
+    <title>Berlin 2006 · World Cup final</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url("display.woff") format("woff");
+        font-weight: 700;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #fff6dd;
+        color: #081f51;
+        font:
+          bold 22px/1 Display,
+          Arial,
+          sans-serif;
+      }
+      main {
+        width: 1440px;
+        height: 960px;
+        margin: auto;
+        padding: 24px;
+      }
+      figure {
+        position: relative;
+        margin: 0;
+        width: 1392px;
+        height: 764px;
+        overflow: hidden;
+        background: #1345aa;
+      }
+      img {
+        position: absolute;
+        display: block;
+        left: 0;
+        top: 0;
+        width: 1392px;
+        height: 764px;
+      }
+      h1 {
+        display: flex;
+        align-items: center;
+        position: absolute;
+        left: 91px;
+        top: 44px;
+        font:
+          700 29px/36px Display,
+          Arial,
+          sans-serif;
+        margin: 0;
+        letter-spacing: 3.1px;
+        color: #fff6d8;
+      }
+      .stripes {
+        display: inline-block;
+        width: 43px;
+        height: 23px;
+        margin-right: 15px;
+        transform: skewX(-19deg);
+        background: linear-gradient(
+          to right,
+          #01b573 0%,
+          #01b573 30%,
+          transparent 30%,
+          transparent 35%,
+          #fff6d8 35%,
+          #fff6d8 65%,
+          transparent 65%,
+          transparent 70%,
+          #ff4a38 70%,
+          #ff4a38 100%
+        );
+      }
+      #ball {
+        width: 500px;
+        height: 500px;
+        top: 75px;
+        left: 760px;
+        animation: float 5s ease-in-out infinite;
+      }
+      .near {
+        animation: drift 5s ease-in-out infinite;
+      }
+      .far {
+        animation: sway 5s ease-in-out infinite;
+      }
+      @keyframes float {
+        0%,
+        100% {
+          transform: translate(0px, 0px) rotate(-8deg);
+        }
+        50% {
+          transform: translate(7px, -24px) rotate(13deg);
+        }
+      }
+      @keyframes drift {
+        0%,
+        100% {
+          transform: translate(-1px, -24px);
+        }
+        50% {
+          transform: translate(12px, 22px);
+        }
+      }
+      @keyframes sway {
+        0%,
+        100% {
+          transform: translate(7px, 15px);
+        }
+        50% {
+          transform: translate(-13px, -17px);
+        }
+      }
+      footer {
+        height: 148px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 54px;
+      }
+      .result,
+      .team {
+        display: flex;
+        align-items: center;
+      }
+      .team {
+        font:
+          700 54px/64px Display,
+          Arial,
+          sans-serif;
+        letter-spacing: -2px;
+      }
+      .flag {
+        width: 70px;
+        height: 46px;
+        margin-right: 21px;
+        display: flex;
+        border: 1px solid #162a4e;
+      }
+      .flag span {
+        width: 23px;
+        height: 44px;
+        background: white;
+      }
+      .flag .green {
+        background: #008356;
+      }
+      .flag .red {
+        background: #ef3531;
+      }
+      .flag .blue {
+        background: #133d9c;
+      }
+      .score {
+        font:
+          700 69px/74px Display,
+          Arial,
+          sans-serif;
+        margin: 0 59px;
+        letter-spacing: -2px;
+      }
+      aside {
+        padding-left: 61px;
+        border-left: 2px solid #c9c4aa;
+      }
+      aside strong {
+        display: block;
+        font:
+          700 31px/40px Display,
+          Arial,
+          sans-serif;
+        letter-spacing: -0.7px;
+      }
+      aside small {
+        display: block;
+        font:
+          700 16px/26px Display,
+          Arial,
+          sans-serif;
+        letter-spacing: 2px;
+        color: #305382;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        img {
+          animation-play-state: paused;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <figure>
+        <img src="arena.svg" alt="Berlin 2006. Flags sweep above the stands at the Olympiastadion." />
+        <img class="far" src="paper-a.svg" alt="" />
+        <img id="ball" src="ball.svg" alt="A black and white football suspended over the pitch" />
+        <img class="near" src="paper-b.svg" alt="" />
+        <h1><span class="stripes"></span>WORLD CUP FINAL</h1>
+      </figure>
+      <footer>
+        <div class="result">
+          <div class="team">
+            <div class="flag"><span class="green"></span><span></span><span class="red"></span></div>
+            ITALY
+          </div>
+          <div class="score">1 – 1</div>
+          <div class="team">
+            <div class="flag"><span class="blue"></span><span></span><span class="red"></span></div>
+            FRANCE
+          </div>
+        </div>
+        <aside>
+          <strong>Italy win 5–3 on penalties</strong><small>OLYMPIASTADION &nbsp; / &nbsp; 9 JULY 2006</small>
+        </aside>
+      </footer>
+    </main>
+    <script>
+      const poster = document.querySelector("main")
+      function fit() {
+        poster.style.zoom = Math.min(1, innerWidth / 1440, innerHeight / 960)
+      }
+      fit()
+      addEventListener("resize", fit)
+      function toggle() {
+        const animations = document.getAnimations()
+        const paused = animations.some((animation) => animation.playState === "paused")
+        for (const animation of animations) paused ? animation.play() : animation.pause()
+      }
+      poster.title = "Click to pause or resume"
+      poster.style.cursor = "pointer"
+      poster.addEventListener("click", toggle)
+      addEventListener("keydown", (event) => {
+        if (event.code === "Space" && !event.repeat) {
+          event.preventDefault()
+          toggle()
+        }
+      })
+    </script>
+  </body>
+</html>

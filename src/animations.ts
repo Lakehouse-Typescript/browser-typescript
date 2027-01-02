@@ -3,45 +3,23 @@ import { cascade, parseDeclarations, type Block } from "./css-cascade.js"
 import { rootFonts } from "./css-length.js"
 import { hints, userAgent } from "./css-ua.js"
 import { variables } from "./css-variables.js"
-import { peer } from "./peers.js"
+import { loadAnimations } from "./renderers.js"
 import { inherits, length, matchesMedia, type Style } from "./style.js"
+import type {
+  Animation,
+  Timeline as AnimationTimeline,
+  CSSAnimation as Spec,
+  Keyframe as CSSFrame,
+  Keyframes,
+  AnimationOptions,
+} from "./web-animations/index.js"
 
 type Frames = Keyframe[] | PropertyIndexedKeyframes
 type Medium = "screen" | "print"
 type Viewport = { width: number; height: number }
-
-interface Handle extends AnimationHandle {
-  effect: AnimationHandle["effect"] & { setKeyframes(frames: Frames, easing?: string): void }
-  sample(
-    style: Style,
-    context: {
-      pixels: (value: string, basis: number) => number
-      resolve: (value: string, property: string) => string | undefined
-      width?: number
-      height?: number
-    },
-  ): Style
-}
-interface Timeline {
-  currentTime: number
-  seek(time: number): void
-  animate(element: Element, frames: Frames, options?: number | KeyframeAnimationOptions): Handle
-  getAnimations(element?: Element): Handle[]
-}
-interface Spec extends KeyframeAnimationOptions {
-  duration: number
-  animationName: string
-  keyframeEasing: string
-  playState: "paused" | "running"
-}
-interface Package {
-  Timeline: new (invalidate?: () => void) => Timeline
-  parseAnimations(style: Style): Spec[]
-  parseKeyframes(
-    css: string,
-    conditions: { media: (query: string) => boolean; supports: (query: string) => boolean },
-  ): Map<string, Keyframe[]>
-}
+type Handle = Animation<Element>
+type Timeline = AnimationTimeline<Element>
+type Package = ReturnType<typeof loadAnimations>
 interface Entry {
   spec: Spec
   signature: string
@@ -55,7 +33,7 @@ function definitions(
   viewport: Viewport,
   medium: Medium,
 ) {
-  const result = new Map<string, Keyframe[]>()
+  const result = new Map<string, CSSFrame[]>()
   const media = (query: string) => matchesMedia(query, viewport, document, medium)
   const supports = (query: string) => !!document.defaultView?.CSS?.supports(query)
   for (const element of document.querySelectorAll("style, link[rel~=stylesheet i]")) {
@@ -80,7 +58,7 @@ function synchronize(
   timeline: Timeline,
   old: Map<Element, Entry[]>,
   styles: Map<Element, Style>,
-  rules: Map<string, Keyframe[]>,
+  rules: Map<string, CSSFrame[]>,
   print: boolean,
 ) {
   const next = new Map<Element, Entry[]>()
@@ -176,8 +154,8 @@ export class PageAnimations {
   }
   #ensure() {
     if (!this.#timeline) {
-      this.#lib = peer<Package>("web-animations-typescript")
-      this.#timeline = new this.#lib.Timeline(() => {
+      this.#lib = loadAnimations()
+      this.#timeline = new this.#lib.Timeline<Element>(() => {
         if (!this.#syncing) this.#invalidate()
       })
       this.#timeline.seek(this.#time)
@@ -192,7 +170,12 @@ export class PageAnimations {
     else this.#invalidate()
   }
   animate(element: Element, frames: Frames, options?: number | KeyframeAnimationOptions): AnimationHandle {
-    return this.#ensure().animate(element, frames, options)
+    // DOM keyframes also admit CSSStyleValue objects, which the engine stringifies.
+    return this.#ensure().animate(
+      element,
+      frames as Keyframes,
+      options as number | AnimationOptions | undefined,
+    ) as AnimationHandle
   }
   getAnimations(element?: Element): AnimationHandle[] {
     if (!this.#timeline) return []
@@ -201,7 +184,7 @@ export class PageAnimations {
     const ordered: Handle[] = []
     for (const entries of this.#css.values())
       for (const { handle } of entries) if (active.delete(handle)) ordered.push(handle)
-    return ordered.concat([...active])
+    return ordered.concat([...active]) as AnimationHandle[]
   }
   apply(
     styles: Map<Element, Style>,
@@ -224,7 +207,7 @@ export class PageAnimations {
       const timeline = this.#ensure(),
         lib = this.#lib!
       const rules = css ? definitions(lib, document, sheets, viewport, medium) : new Map()
-      const clock = print ? new lib.Timeline() : timeline
+      const clock = print ? new lib.Timeline<Element>() : timeline
       if (print) clock.seek(this.#time)
       entries = synchronize(lib, clock, this.#css, styles, rules, print)
       if (!print) this.#css = entries

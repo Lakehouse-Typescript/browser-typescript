@@ -2,14 +2,17 @@ import { strict as assert } from "node:assert"
 import { execFileSync } from "node:child_process"
 import { readFile, writeFile } from "node:fs/promises"
 import { Page, type BrowserOptions } from "browser-typescript"
-import { columnGeometry } from "css-fragmentation-typescript"
-import { parseFilter } from "filter-effects-typescript"
-import { FontCatalog, parseFontFaces } from "font-loading-typescript"
-import { Image } from "skia-typescript"
-import { TextLayout } from "text-layout-typescript"
+import { columnGeometry } from "browser-typescript/css-fragmentation"
+import { parseFilter } from "browser-typescript/filter-effects"
+import { FontCatalog, parseFontFaces } from "browser-typescript/font-loading"
+import { Image } from "browser-typescript/skia"
+import { TextLayout } from "browser-typescript/text-layout"
 
 const bytes = await readFile(
-  new URL("./node_modules/font-loading-typescript/examples/LiberationMono-Regular.woff2", import.meta.url),
+  new URL(
+    "./node_modules/browser-typescript/examples/font-loading/LiberationMono-Regular.woff2",
+    import.meta.url,
+  ),
 )
 const fontCSS = `@font-face{font-family:Atlas;src:url(data:font/woff2;base64,${bytes.toString("base64")}) format("woff2")}`
 const fonts = new FontCatalog(parseFontFaces(fontCSS), {

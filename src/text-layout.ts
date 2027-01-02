@@ -1,7 +1,9 @@
 import { webFontMatcher, type WebFont, type LoadedFonts } from "./font-loading.js"
 import { readFileSync } from "node:fs"
 import { list } from "postcss"
-import { peer } from "./peers.js"
+import { loadTextLayout } from "./renderers.js"
+import type { TextLayout as Shaper, GlyphRun as ShapedRun } from "./text-layout/index.js"
+export type { TextLayout as Shaper, GlyphRun as ShapedRun } from "./text-layout/index.js"
 import type { Style } from "./style.js"
 import type { TextLayoutOptions, Viewport } from "./public.js"
 import type { TextRun } from "./types.js"
@@ -15,32 +17,11 @@ type StyleOptions = {
   wordSpacing: number
   features?: { kern: boolean }
 }
-export interface ShapedRun {
-  fontId: string
-  start: number
-  end: number
-  direction: "ltr" | "rtl"
-  x: number
-  width: number
-  ascent: number
-  descent: number
-  glyphs: { advance: number }[]
-}
-export interface Shaper {
-  metrics(style: StyleOptions): { ascent: number; descent: number }
-  shape(text: string, style: StyleOptions): ShapedRun[]
-  tracePath(runs: ShapedRun[], sink: unknown, x: number, y: number): void
-  breakPoints(text: string): number[]
-}
-interface LayoutPackage {
-  TextLayout: new (fonts: Font[]) => Shaper
-}
-
 class Face {
   readonly layout: Shaper
   readonly #sources = new Map<string, Uint8Array>()
   constructor(file: string | Uint8Array, other: Font[], order: string[]) {
-    const { TextLayout } = peer<LayoutPackage>("text-layout-typescript")
+    const { TextLayout } = loadTextLayout()
     const primary = {
       id: "@default",
       data: typeof file === "string" ? readFileSync(new URL("../fonts/" + file, import.meta.url)) : file,
@@ -221,7 +202,6 @@ export class TextProfile {
   readonly #native: boolean
   #current?: LoadedFonts
   constructor(options: TextLayoutOptions) {
-    peer<LayoutPackage>("text-layout-typescript")
     this.#native = options === "native"
     const fonts = typeof options === "object" ? (options.fonts ?? []) : []
     const names = new Set<string>()

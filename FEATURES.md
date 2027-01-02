@@ -68,15 +68,17 @@ Screenshots, hit testing and paint inspection share stacking order. A positioned
 
 ## Screenshot output
 
+`page.captureFrame(options)` takes the same options as `page.screenshot()` and returns a `PixelFrame` with `width`, `height` and `data`. The dimensions are in output pixels. Each row contains `width * 4` bytes in red, green, blue, alpha order, starting at the top left. The `Uint8ClampedArray` holds straight-alpha values and belongs to the caller. Transfer its buffer to a worker or [stream frames to FFmpeg](examples/video.mjs).
+
 `page.screenshot({ fullPage, scale, background, renderer, time })` returns a PNG as a `Uint8Array`. The default captures the viewport at scale 1 over white. Use `background: "transparent"` for an alpha canvas, `scale: 2` for double pixel density or `fullPage: true` for the whole scrollable document. Full-page capture preserves the layout viewport and positions fixed boxes at the top of the image.
 
-[Choose a renderer](GUIDE.md#choose-a-renderer) to switch between native canvas and the optional `skia-typescript` peer. The maximum output is 32,768 pixels on either axis and 33,554,432 pixels in total. The engine draws with Liberation Sans, Serif and Mono in regular, bold, italic and bold italic. Font aliases map common Arial, Helvetica, Times, Georgia and Courier stacks to the bundled faces. The default native text path can use platform fallback.
+[Choose a renderer](GUIDE.md#choose-a-renderer) to switch between native canvas and the included Skia CPU rasterizer. The maximum output is 32,768 pixels on either axis and 33,554,432 pixels in total. The engine draws with Liberation Sans, Serif and Mono in regular, bold, italic and bold italic. Font aliases map common Arial, Helvetica, Times, Georgia and Courier stacks to the bundled faces. The default native text path can use platform fallback.
 
 Each active layout can retain one encoded capture of up to 1 MiB. Repeating an unchanged capture returns an independent copy. Scroll, scale, background, renderer, document changes and live canvas draws participate in capture reuse. Text measurements use bounded per-font caches, and a repeated search returns fresh result objects.
 
 ## Canvas, text and print
 
-[Build the optional rendering packages](GUIDE.md#build-the-rendering-packages) and choose the features for each page.
+[Use the rendering modules](GUIDE.md#use-the-rendering-modules) and choose the features for each page.
 
 - **Canvas 2D** supports paths, fills, strokes, gradients, patterns, transforms, clipping, text, image copies and pixel access. Host code can use `toBlob()` and `toDataURL()` for PNG export. Page scripts can use `toDataURL()`. Each canvas supports up to 32,768 pixels per side and 33,554,432 pixels total. The document budget is 67,108,864 pixels. Script pixel transfers allow up to 262,144 pixels at a time.
 - **Text layout** supports OpenType shaping, kerning, bidirectional runs, Unicode break opportunities and local fallback fonts. The same outlines drive the native and TypeScript PNG paths.

@@ -1,4 +1,4 @@
-// Local integration suite with the CSS fragmentation and PDF peers plus Poppler.
+// Local integration checks use Poppler to inspect the rendered PDF.
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
 import { execFileSync } from "node:child_process"

@@ -1,5 +1,5 @@
 export interface ResourceOptions {
-  /** Resolve stylesheet web fonts with the optional font loading and text layout peers. */
+  /** Resolve stylesheet web fonts with the built-in font loading and text layout modules. */
   fontLoading?: boolean
   /** HTTP transport. Receives a URL, manual redirects and a cancellation signal. */
   fetch?: typeof fetch

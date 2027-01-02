@@ -24,13 +24,13 @@ import { auto, bounds, clamp, isReplaced } from "./geometry.js"
 import { Layout } from "./layout.js"
 import { stickyLayers } from "./sticky.js"
 import { TextIndex } from "./text-index.js"
-import { paint } from "./paint.js"
+import { paint, paintPixels } from "./paint.js"
 import { computeStyles, installMedia, length, type Style } from "./style.js"
 import type { Box, TextRun, Viewport } from "./types.js"
 import type { Resources } from "./resources.js"
 import type { JSDOM } from "jsdom"
 
-import type { ScreenshotOptions, TextMatch, TextLayoutOptions } from "./public.js"
+import type { PixelFrame, ScreenshotOptions, TextMatch, TextLayoutOptions } from "./public.js"
 export function dimensions(viewport: Viewport): Viewport {
   const { width, height } = viewport
   if (![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 32768))
@@ -576,7 +576,9 @@ export class View {
     if (this.#snapshot) this.#snapshot.capture = undefined
   }
 
-  screenshot(options: ScreenshotOptions = {}) {
+  capture(format: "png", options: ScreenshotOptions): Uint8Array
+  capture(format: "rgba", options: ScreenshotOptions): PixelFrame
+  capture(format: "png" | "rgba", options: ScreenshotOptions) {
     const state = this.current
     const { root, size, canvases, capture } = state
     const { fullPage: full = false, scale = 1, background = "white", renderer = "native" } = options
@@ -585,6 +587,7 @@ export class View {
     // Reflow replaces the snapshot. Scroll offsets, capture options and canvas
     // pixels can still change while that same layout remains valid.
     if (
+      format === "png" &&
       capture &&
       capture.full === full &&
       capture.scale === scale &&
@@ -600,14 +603,10 @@ export class View {
     const reset = full && (this.x || this.y) ? state.sticky : undefined
     try {
       reset?.(0, 0)
-      png = paint(root, full ? size : this.viewport, {
-        renderer,
-        scale,
-        background,
-        layoutViewport: this.viewport,
-        scrollX,
-        scrollY,
-      })
+      const target = full ? size : this.viewport
+      const settings = { renderer, scale, background, layoutViewport: this.viewport, scrollX, scrollY }
+      if (format === "rgba") return paintPixels(root, target, settings)
+      png = paint(root, target, settings)
     } finally {
       reset?.(this.x, this.y)
     }

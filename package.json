@@ -1,7 +1,7 @@
 {
   "name": "browser-typescript",
   "version": "0.1.0",
-  "description": "An embeddable TypeScript browser for HTML, CSS inspection, interactive canvas, PNG screenshots and PDF export.",
+  "description": "Render HTML, draw Canvas and SVG graphics, shape text and export PNGs and searchable PDFs in TypeScript.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/browser-typescript.git"
@@ -31,11 +31,57 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./package.json": "./package.json"
+    "./canvas": {
+      "types": "./dist/canvas/index.d.ts",
+      "default": "./dist/canvas/index.js"
+    },
+    "./compositor": {
+      "types": "./dist/compositor/index.d.ts",
+      "default": "./dist/compositor/index.js"
+    },
+    "./css-fragmentation": {
+      "types": "./dist/css-fragmentation/index.d.ts",
+      "default": "./dist/css-fragmentation/index.js"
+    },
+    "./filter-effects": {
+      "types": "./dist/filter-effects/index.d.ts",
+      "default": "./dist/filter-effects/index.js"
+    },
+    "./font-loading": {
+      "types": "./dist/font-loading/index.d.ts",
+      "default": "./dist/font-loading/index.js"
+    },
+    "./package.json": "./package.json",
+    "./pdf": {
+      "types": "./dist/pdf/index.d.ts",
+      "default": "./dist/pdf/index.js"
+    },
+    "./skia": {
+      "types": "./dist/skia/index.d.ts",
+      "default": "./dist/skia/index.js"
+    },
+    "./svg": {
+      "types": "./dist/svg/index.d.ts",
+      "default": "./dist/svg/index.js"
+    },
+    "./text-layout": {
+      "types": "./dist/text-layout/index.d.ts",
+      "default": "./dist/text-layout/index.js"
+    },
+    "./web-animations": {
+      "types": "./dist/web-animations/index.d.ts",
+      "default": "./dist/web-animations/index.js"
+    }
   },
   "bin": {
     "browser-ts": "./dist/cli.js",
-    "browser-typescript": "./dist/cli.js"
+    "browser-typescript": "./dist/cli.js",
+    "pdf-ts": "./dist/pdf/cli.js",
+    "pdf-typescript": "./dist/pdf/cli.js",
+    "skia-ts": "./dist/skia/cli.js",
+    "skia-typescript": "./dist/skia/cli.js",
+    "svg-ts": "./dist/svg/cli.js",
+    "svg-typescript": "./dist/svg/cli.js"
   },
   "files": [
     "dist",
@@ -45,13 +91,14 @@
     "GUIDE.md",
     "FEATURES.md",
     "WPT.md",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "scripts": {
     "cli": "node dist/cli.js",
-    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build": "tsc -p tsconfig.json && node -e \"for(const file of Object.values(require('./package.json').bin))require('node:fs').chmodSync(file,0o755)\"",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "test": "npm run build && npm run typecheck && node --test \"test/*.test.mjs\" \"test/*/*.test.mjs\"",
     "test:parity": "npm run build && node scripts/parity.mjs",
     "test:wpt": "npm run build && node scripts/wpt.mjs",
     "test:package": "node scripts/package.mjs",
@@ -59,19 +106,16 @@
     "bench:renderers": "npm run build && node scripts/bench-renderers.mjs",
     "bench": "npm run build && node scripts/benchmark.mjs",
     "demo": "npm run build && node examples/demo.mjs",
-    "format": "prettier --write src test scripts examples/*.mjs examples/atlas/*.mjs examples/atlas/*.js examples/atlas/*.css package.json tsconfig*.json *.md",
+    "format": "prettier --write src test scripts examples/*.mjs examples/*/*.mjs docs examples/atlas/*.js examples/atlas/*.css package.json tsconfig*.json *.md",
     "prepack": "npm run build",
     "demo:interactive": "npm run build && node examples/interactive.mjs",
-    "link:renderers": "node scripts/link-renderers.mjs",
     "demo:rendering": "npm run build && node examples/rendering.mjs",
     "test:rendering": "npm run build && node --test test/rendering.mjs",
     "test:rendering:package": "node scripts/rendering-package.mjs",
-    "link:graphics": "node scripts/link-renderers.mjs --graphics",
     "test:graphics": "npm run build && node --test test/graphics.mjs",
     "demo:graphics": "npm run build && node examples/graphics.mjs",
     "test:graphics:parity": "npm run build && node scripts/graphics-parity.mjs",
     "test:graphics:package": "node scripts/rendering-package.mjs --graphics",
-    "link:all": "node scripts/link-renderers.mjs --all",
     "test:advanced": "npm run build && node --test test/filters.mjs test/font-loading.mjs test/fragmentation.mjs test/advanced.mjs",
     "test:advanced:package": "node scripts/rendering-package.mjs --all",
     "build:atlas": "node examples/atlas/site.mjs",
@@ -81,67 +125,58 @@
     "test:advanced:parity": "npm run build && node scripts/advanced-parity.mjs",
     "lint": "node scripts/lint.mjs",
     "lint:folders": "node scripts/lint.mjs --folders",
-    "lint:code": "oxlint . --disable-nested-config --format unix"
+    "lint:code": "oxlint . --disable-nested-config --format unix",
+    "test:modules": "npm run build && node --test \"test/*/*.test.mjs\"",
+    "test:integration": "npm run build && node --test test/rendering.mjs test/graphics.mjs test/filters.mjs test/font-loading.mjs test/fragmentation.mjs test/advanced.mjs",
+    "test:compositor:parity": "npm run build && node scripts/compositor/parity.mjs",
+    "test:css-fragmentation:parity": "npm run build && node scripts/css-fragmentation/parity.mjs",
+    "test:filter-effects:parity": "npm run build && node scripts/filter-effects/parity.mjs",
+    "test:font-loading:browser": "npm run build && node scripts/font-loading/browser.mjs",
+    "test:pdf:poppler": "npm run build && node scripts/pdf/poppler.mjs",
+    "test:skia:parity": "npm run build && node scripts/skia/parity.mjs",
+    "test:svg:browser": "npm run build && node scripts/svg/browser.mjs",
+    "test:text-layout:harfbuzz": "npm run build && node scripts/text-layout/harfbuzz.mjs",
+    "test:web-animations:parity": "npm run build && node scripts/web-animations/parity.mjs",
+    "test:skia:browser": "node scripts/package.mjs --browser",
+    "demo:berlin": "npm run build && node examples/berlin.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": ">=1",
+    "@xmldom/xmldom": ">=0.9.12",
+    "bidi-js": ">=1.1",
+    "color": ">=5",
+    "color-name": ">=2",
+    "fast-png": ">=7",
+    "fflate": ">=0.8",
+    "fontkit": ">=3",
     "image-size": ">=2",
     "jsdom": ">=31",
+    "linebreak": ">=2.2",
+    "opentype.js": ">=1.3",
+    "pdfkit": ">=0.17",
     "postcss": ">=8",
     "postcss-selector-parser": ">=6",
+    "postcss-value-parser": ">=4",
     "quickjs-emscripten": ">=0.29",
-    "specificity": ">=1"
+    "specificity": ">=1",
+    "svgpath": ">=2.5",
+    "unicode-properties": ">=2",
+    "wawoff2": ">=2"
   },
   "devDependencies": {
+    "@types/color-name": ">=2",
     "@types/jsdom": ">=28",
     "@types/node": ">=22",
+    "@types/opentype.js": ">=1.3",
+    "@types/pdfkit": ">=0.17",
+    "canvaskit-wasm": ">=0.39",
+    "chart.js": ">=4",
+    "esbuild": ">=0.21",
+    "harfbuzzjs": ">=1.5",
     "oxlint": ">=1.95.0",
+    "pdf-lib": ">=1.17",
     "playwright": ">=1.50",
     "prettier": ">=3",
     "typescript": ">=5.9"
-  },
-  "peerDependencies": {
-    "canvas-typescript": ">=0.1",
-    "pdf-typescript": ">=0.1",
-    "skia-typescript": ">=0.1",
-    "text-layout-typescript": ">=0.1",
-    "compositor-typescript": ">=0.1",
-    "svg-typescript": ">=0.1",
-    "web-animations-typescript": ">=0.1",
-    "filter-effects-typescript": ">=0.1",
-    "font-loading-typescript": ">=0.1",
-    "css-fragmentation-typescript": ">=0.1"
-  },
-  "peerDependenciesMeta": {
-    "skia-typescript": {
-      "optional": true
-    },
-    "text-layout-typescript": {
-      "optional": true
-    },
-    "canvas-typescript": {
-      "optional": true
-    },
-    "pdf-typescript": {
-      "optional": true
-    },
-    "compositor-typescript": {
-      "optional": true
-    },
-    "svg-typescript": {
-      "optional": true
-    },
-    "web-animations-typescript": {
-      "optional": true
-    },
-    "filter-effects-typescript": {
-      "optional": true
-    },
-    "font-loading-typescript": {
-      "optional": true
-    },
-    "css-fragmentation-typescript": {
-      "optional": true
-    }
   }
 }

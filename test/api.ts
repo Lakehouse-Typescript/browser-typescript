@@ -26,6 +26,7 @@ import {
   type Renderer,
   type ResourceOptions,
   type ScreenshotOptions,
+  type PixelFrame,
   type ScriptError,
   type SizeTrace,
   type Style,
@@ -69,7 +70,7 @@ const renderer: Renderer = "native"
 const options: BrowserOptions = { ...resources, viewport, historyLimit: 4, javaScript, renderer, textLayout }
 const content: ContentOptions = { url: "https://example.test/travel/" }
 const screenshot: ScreenshotOptions = { scale: 2, renderer }
-// A native screenshot override works even when the optional peer is absent.
+// A screenshot can override the browser’s default renderer.
 const browser = new Browser({ ...options, renderer: "skia-typescript" })
 
 try {
@@ -89,6 +90,8 @@ try {
     throw new Error("Expected a visible block with one matching text run")
   }
   const text = page.text(tile)
+  const frame: PixelFrame = page.captureFrame(screenshot)
+  if (frame.data.length !== frame.width * frame.height * 4) throw new Error("Invalid RGBA frame")
   const png: Uint8Array = page.screenshot(screenshot)
   const standalone: Uint8Array = await render(html, { ...options, ...content, ...screenshot })
   if (png.length !== standalone.length || !png.every((byte, index) => byte === standalone[index])) {

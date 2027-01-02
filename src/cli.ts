@@ -27,14 +27,14 @@ const help =
   "  --margin <points>       PDF margin on every side (0)\n" +
   "  --media <type>          PDF CSS medium (print or screen)\n" +
   "  --text-layout <name>    native (default) or text-layout-typescript\n" +
-  "  --canvas                Enable canvas-typescript on HTML canvases\n" +
+  "  --canvas                Enable the Canvas 2D API on HTML canvases\n" +
   "  --advanced-rendering    Enable filters, web fonts and fragmentation\n" +
   "  --filters               Apply CSS filters to element groups\n" +
   "  --font-loading          Load CSS @font-face resources\n" +
   "  --fragmentation         Lay out columns and paginated print content\n" +
   "  --graphics              Enable 2D transforms, SVG and animations\n" +
   "  --compositor            Enable CSS 2D transforms and transformed hit tests\n" +
-  "  --svg                   Use svg-typescript for vector images\n" +
+  "  --svg                   Enable SVG rendering for vector images\n" +
   "  --animations            Enable the animation timeline\n" +
   "  --time <ms>             Seek animations before output\n" +
   "  --scale <number>        PNG pixel ratio (1)\n" +
@@ -245,7 +245,8 @@ async function main() {
 
 main().catch((error) => {
   if (error instanceof Error && "code" in error && error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
-    error.message = error.message.split(". To specify a positional argument")[0] + `\nRun ${cliName} --help for usage.`
+    error.message =
+      error.message.split(". To specify a positional argument")[0] + `\nRun ${cliName} --help for usage.`
   }
   console.error(`${cliName}: ` + (error instanceof Error ? error.message : String(error)))
   process.exitCode = 1

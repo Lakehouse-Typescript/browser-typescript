@@ -15,6 +15,7 @@ export type {
   AnimationHandle,
   Renderer,
   ScreenshotOptions,
+  PixelFrame,
   TextMatch,
   PDFOptions,
   PrintPreviewOptions,

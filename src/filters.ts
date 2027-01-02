@@ -2,39 +2,23 @@ import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas"
 import type { Matrix } from "./compositor.js"
 import { shadows } from "./paint-style.js"
 import { textOverhang } from "./paint-text.js"
-import { peer } from "./peers.js"
+import { parseFilter, type FilterProgram, type Outsets } from "./filter-effects/index.js"
 import { PDFContext } from "./pdf-context.js"
 import { SkiaContext } from "./skia.js"
 import { length, type Style } from "./style.js"
 import type { Box, Rect, TextRun, Viewport } from "./types.js"
 
+export type { FilterProgram } from "./filter-effects/index.js"
 type Context = SKRSContext2D | SkiaContext | PDFContext
-interface Pixels extends Viewport {
-  data: Uint8ClampedArray
-}
-type Outsets = { left: number; right: number; top: number; bottom: number }
-export interface FilterProgram {
-  readonly outsets: Outsets
-  pixelOutsets?(scale: number): Outsets
-  applyInPlace(input: Pixels, scale: number): Pixels
-}
-interface Effects {
-  parseFilter(
-    source: string,
-    options: { currentColor: string; length: (value: string) => number },
-  ): FilterProgram
-}
-let library: Effects | undefined
 const cached = new WeakMap<Style, { width: number; height: number; filter?: FilterProgram }>()
 export function resolveFilter(style: Style, viewport: Viewport): FilterProgram | undefined {
   const source = style.filter
   if (!source || source === "none") return
   const found = cached.get(style)
   if (found && found.width === viewport.width && found.height === viewport.height) return found.filter
-  const effects = (library ??= peer<Effects>("filter-effects-typescript"))
   let filter: FilterProgram | undefined
   try {
-    filter = effects.parseFilter(source, {
+    filter = parseFilter(source, {
       currentColor: style.color,
       length: (token) => length(token, 0, style, viewport, NaN),
     })
@@ -68,7 +52,7 @@ const clips = (s: string) => /^(hidden|clip|scroll|auto)$/.test(s)
 // Each filter pass rounds in device pixels. Convert its combined reach back
 // to local coordinates for both ink bounds and the reverse source crop.
 function margins(filter: FilterProgram, scale: number) {
-  if (scale === 1 || !filter.pixelOutsets) return filter.outsets
+  if (scale === 1) return filter.outsets
   const { left, right, top, bottom } = filter.pixelOutsets(scale)
   return { left: left / scale, right: right / scale, top: top / scale, bottom: bottom / scale }
 }

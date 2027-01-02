@@ -50,8 +50,8 @@ await writeFile("highlights.pdf", await page.pdf(paper))
 ```
 
 The preview iterator lays out the document once and paints one sheet per
-iteration. The native renderer works with the core install. Use
-`renderer: "skia-typescript"` with the Skia peer. At scale 1, preview
+iteration. The native renderer is the default. Use
+`renderer: "skia-typescript"` for the included CPU rasterizer. At scale 1, preview
 images use 96 pixels per inch. Paper dimensions and margins are in points.
 
 Page numbers start at one and include blank sheets inserted for left and
@@ -64,8 +64,7 @@ that miss every sheet raise a range error.
 The PDF renumbers links between retained pages and keeps links to the web.
 Text that linked to an omitted page stays visible as plain content.
 Use `time` in milliseconds to capture a chart at the same point in both
-outputs. With the [rendering packages](#build-the-rendering-packages)
-linked, run `node examples/print-preview.mjs` for a complete example.
+outputs. After [building the browser](#use-the-rendering-modules), run `node examples/print-preview.mjs` for a complete example.
 
 ## Run page scripts
 
@@ -150,62 +149,46 @@ The array includes transparent boxes that can intercept clicks. It skips clipped
 
 ## Choose a renderer
 
-The default `"native"` renderer uses `@napi-rs/canvas`. For the TypeScript CPU rasterizer, install the optional `skia-typescript` peer. In a consuming project, install both packages together. For local development on Linux or macOS, run `npm ci` in this checkout and link the built sibling project as follows.
+The default `"native"` renderer uses `@napi-rs/canvas`. Choose the included TypeScript CPU rasterizer to draw with Skia.
 
 ```sh
-ln -s ../../skia-typescript node_modules/skia-typescript
 npm run demo:interactive -- --skia
 node dist/cli.js render examples/guide.html build/guide-skia.png --renderer skia-typescript --width 1000 --height 660
 ```
 
-Set `renderer: "skia-typescript"` on a `Browser`, `Page` or `render` call, or select it per image with `page.screenshot({ renderer: "skia-typescript" })`. Both renderers share layout and image decoding. The default text measurements come from native canvas. The peer draws paths, gradients, images, glyphs and opacity layers, then encodes the PNG. Text edges and antialiasing can vary between renderers. A requested renderer needs its own package installed.
+Set `renderer: "skia-typescript"` on a `Browser`, `Page` or `render` call, or select it per image with `page.screenshot({ renderer: "skia-typescript" })`. Both renderers share layout and image decoding. The default text measurements come from native canvas. The CPU rasterizer draws paths, gradients, images, glyphs and opacity layers, then encodes the PNG. Text edges and antialiasing can vary between renderers.
 
-## Build the rendering packages
+## Use the rendering modules
 
-For local development, put the five checkouts in the same directory. Start in their parent directory and run the following commands.
+From the browser checkout, install once and run the trail demo.
 
 ```sh
-for name in skia-typescript text-layout-typescript pdf-typescript; do
-  (cd "$name" && npm ci && npm run build)
-done
-(cd canvas-typescript && npm ci && npm run link:local && npm run build)
-cd browser-typescript
 npm ci
-npm run link:renderers
 npm run demo:rendering
 ```
 
-Open `build/trail.png` and `build/trail.pdf`. The [demo](examples/rendering.mjs) clicks Ridge, checks the distance and exports the same live chart through both paths. To embed the packages in another application, run `npm pack` in each checkout, then pass all five archives to one `npm install` command in the application.
+Open `build/trail.png` and `build/trail.pdf`. The [demo](examples/rendering.mjs) clicks Ridge, checks the distance and exports the same live chart through both paths. To embed the browser or a [single module](README.md#rendering-modules) in another application, run `npm pack` here and install the archive in the application.
 
-| Browser option or method                                          | Packages to install alongside the browser                        |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `renderer: "skia-typescript"`                                     | `skia-typescript`                                                |
-| `textLayout: "text-layout-typescript"` or `textLayout: { fonts }` | `text-layout-typescript`                                         |
-| `canvas: true`                                                    | `canvas-typescript`, `skia-typescript`, `text-layout-typescript` |
-| `page.pdf()` or `renderPDF()`                                     | `pdf-typescript`                                                 |
+| Browser option or method                                          | Direct import                    |
+| ----------------------------------------------------------------- | -------------------------------- |
+| `renderer: "skia-typescript"`                                     | `browser-typescript/skia`        |
+| `textLayout: "text-layout-typescript"` or `textLayout: { fonts }` | `browser-typescript/text-layout` |
+| `canvas: true`                                                    | `browser-typescript/canvas`      |
+| `page.pdf()` or `renderPDF()`                                     | `browser-typescript/pdf`         |
 
 ## Capture an animation
 
 The three graphics options work independently. Set `graphics: true` to enable them together. An explicit option such as `animations: false` takes precedence over the group. Choose the PNG renderer, canvas API, text engine and page scripts separately.
 
-| Option             | Peer packages                       | What it adds                                                                                |
-| ------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------- |
-| `compositor: true` | `compositor-typescript`             | Nested 2D transforms with matching client rectangles, hit testing, text ranges and painting |
-| `svg: true`        | `svg-typescript`, `skia-typescript` | Reusable vector scenes for inline SVG and SVG images                                        |
-| `animations: true` | `web-animations-typescript`         | A document clock, CSS keyframes, element animations and frame callbacks                     |
+| Option             | Direct import                                       | What it adds                                                                                |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `compositor: true` | `browser-typescript/compositor`                     | Nested 2D transforms with matching client rectangles, hit testing, text ranges and painting |
+| `svg: true`        | `browser-typescript/svg`, `browser-typescript/skia` | Reusable vector scenes for inline SVG and SVG images                                        |
+| `animations: true` | `browser-typescript/web-animations`                 | A document clock, CSS keyframes, element animations and frame callbacks                     |
 
-Start in the parent directory of the eight source checkouts. The local links point to the built sibling packages.
+Run the demo from the browser checkout after `npm ci`.
 
 ```sh
-for name in skia-typescript text-layout-typescript compositor-typescript web-animations-typescript; do
-  (cd "$name" && npm ci && npm run build)
-done
-for name in pdf-typescript canvas-typescript svg-typescript; do
-  (cd "$name" && npm ci && npm run link:local && npm run build)
-done
-cd browser-typescript
-npm ci
-npm run link:graphics
 npm run demo:graphics
 ```
 
@@ -307,24 +290,15 @@ For a one-shot export, call `await renderPDF(html, { viewport, format: "A4", mar
 
 The [coastal journal](examples/advanced.html) illustrates three optional features. Each has its own switch. Set `advancedRendering: true` to enable the group. An explicit value such as `filters: false` overrides the group for that feature. The `graphics` group independently enables the SVG illustration, transforms and animation.
 
-| Browser option        | Additional packages                                 | What it adds                                                                |
-| --------------------- | --------------------------------------------------- | --------------------------------------------------------------------------- |
-| `filters: true`       | `filter-effects-typescript`                         | CSS filter functions applied to each element and its descendants as a group |
-| `fontLoading: true`   | `font-loading-typescript`, `text-layout-typescript` | Stylesheet fonts, Unicode subsets and a document font set                   |
-| `fragmentation: true` | `css-fragmentation-typescript`                      | Multi-column layout and page break planning for fixed paper                 |
+| Browser option        | Direct import                                                       | What it adds                                                                |
+| --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `filters: true`       | `browser-typescript/filter-effects`                                 | CSS filter functions applied to each element and its descendants as a group |
+| `fontLoading: true`   | `browser-typescript/font-loading`, `browser-typescript/text-layout` | Stylesheet fonts, Unicode subsets and a document font set                   |
+| `fragmentation: true` | `browser-typescript/css-fragmentation`                              | Multi-column layout and page break planning for fixed paper                 |
 
-Start in the parent directory of the eleven checkouts. Build the optional filter package before linking the canvas package to include Canvas 2D filters.
+Run the demo from the browser checkout after `npm ci`.
 
 ```sh
-for name in skia-typescript text-layout-typescript compositor-typescript web-animations-typescript filter-effects-typescript font-loading-typescript css-fragmentation-typescript; do
-  (cd "$name" && npm ci && npm run build)
-done
-for name in pdf-typescript canvas-typescript svg-typescript; do
-  (cd "$name" && npm ci && npm run link:local && npm run build)
-done
-cd browser-typescript
-npm ci
-npm run link:all
 npm run demo:advanced
 ```
 
@@ -364,7 +338,7 @@ Use `page.pdf({ format: "A4", fragmentation: true })` to enable column and break
 
 The [site builder](examples/atlas/site.mjs) combines local SVG scenes, a map, a catalogue, a canvas chart and a print stylesheet into one HTML file. Run `npm run build:atlas` with Node.js and open `build/atlas/index.html` in your browser. The map, prices and purchases are illustrative. The site keeps a working copy in memory and saves changes to local storage when available.
 
-For the full rendering demo, [build and link all eleven packages](#print-a-coastal-journal) and run the commands below in the browser checkout.
+For the full rendering demo, run the commands below in the browser checkout.
 
 ```sh
 npm run demo:atlas
@@ -453,17 +427,17 @@ npx playwright install chromium firefox webkit
 npm run test:parity
 ```
 
-`npm test` builds, checks the public types and runs the local test suite. The package check installs the archive into a fresh project, compiles a strict TypeScript consumer, runs both CLI names and reproduces the example PNG. Run the [offline Web Platform Tests](WPT.md) separately for upstream reference images and DOM assertions. Use trusted checkouts for these local tests. The [browser comparison](scripts/parity.mjs) measures bounding boxes and pixel differences against Chromium, Firefox and WebKit at two viewport sizes. Playwright requires its platform libraries for this optional check.
+`npm test` builds, checks the public types and runs the local test suite. The package check installs the archive into a fresh project, compiles a strict TypeScript consumer, checks every CLI alias and reproduces the example PNG. Run the [offline Web Platform Tests](WPT.md) separately for upstream reference images and DOM assertions. Use trusted checkouts for these local tests. The [browser comparison](scripts/parity.mjs) measures bounding boxes and pixel differences against Chromium, Firefox and WebKit at two viewport sizes. Playwright requires its platform libraries for this optional check.
 
 Run `npm run test:parity -- --chromium` to compare only against Playwright Chromium. To use an existing Chromium executable, run `npm run test:parity -- --chromium-path /path/to/chromium`. The Chromium checks also compare client dimensions and border insets, the top hit target and the complete stack of elements at each sampled point. A fixed seed generates 40 overlapping groups with 160 tiles. The test samples 5,000 points per viewport on this fixture.
 
-### Verify the rendering packages
+### Verify the rendering modules
 
-With the five checkouts built and linked, install the Poppler command-line tools and run `npm run test:rendering`. This checks live canvas updates, shaped text, print styles, page breaks, embedded fonts, link destinations and pixels in the rendered PDF. Run `npm run test:rendering:package` to pack all five projects, install their archives in a temporary application and compile a strict TypeScript consumer. These checks run locally.
+Run `npm run test:modules` for the standalone APIs. Install the Poppler command-line tools and run `npm run test:integration` to check page rendering, live charts, fonts, SVG, animation, filters, columns, PDF text and link destinations together. The focused commands are `npm run test:rendering`, `npm run test:graphics` and `npm run test:advanced`.
 
-For all eight packages use `npm run test:graphics` for transforms, playback, script interaction and SVG print checks. Run `npm run test:graphics:parity` to compare geometry, hit testing and interior colors at five times in Chromium, Firefox and WebKit. `npm run test:graphics:package` installs all eight archives together, type-checks both consumers and reproduces the previews through the library and CLI.
+Run `npm run test:advanced:package` to install one archive in a temporary project, compile three strict TypeScript examples against all ten public imports and reproduce the demos through the library and CLI. Use `npm run test:graphics:parity` and `npm run test:advanced:parity` to compare the results with Chromium, Firefox and WebKit.
 
-With all eleven packages linked, run `npm run test:advanced` for web fonts, filters, multi-column text, combined captures and print. Use `npm run test:advanced:parity` for a two-width comparison with Chromium, Firefox and WebKit. Run `npm run test:advanced:package` to install all eleven archives in a fresh application, compile the three typed examples and reproduce the three illustrated demos.
+Each module keeps its implementation in `src/<module>` and its API tests in `test/<module>`. Use the module’s `index.ts` to share types and behavior with another module. Add page-specific integration to the browser adapters in `src`. This keeps the standalone drawing APIs usable from a script that never creates a page.
 
 ### Measure performance
 

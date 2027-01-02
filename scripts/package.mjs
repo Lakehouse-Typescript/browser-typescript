@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib"
 import { assertPreview } from "./assert-preview.mjs"
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
@@ -179,31 +180,55 @@ try {
   equal(invalid.stdout.length, 0)
   match(invalid.stderr.toString(), /renderer/i)
 
-  for (const [args, name] of [
-    [["render", "-", "-", "--font-loading"], "font-loading-typescript"],
-    [["render", "-", "-", "--filters"], "filter-effects-typescript"],
-    [["render", "-", "-", "--fragmentation"], "css-fragmentation-typescript"],
-    [["render", "-", "-", "--svg"], "svg-typescript"],
-    [["render", "-", "-", "--compositor"], "compositor-typescript"],
-    [["render", "-", "-", "--animations"], "web-animations-typescript"],
-    [["pdf", "-", "-"], "pdf-typescript"],
-    [["render", "-", "-", "--canvas"], "canvas-typescript"],
-    [["render", "-", "-", "--text-layout", "text-layout-typescript"], "text-layout-typescript"],
-    [["render", "-", "-", "--renderer", "skia-typescript"], "skia-typescript"],
+  const manifest = JSON.parse(readFileSync(join(cwd, "node_modules/browser-typescript/package.json"), "utf8"))
+  for (const command of Object.keys(manifest.bin))
+    equal(run(bin(command), ["--version"]).toString().trim(), tar.version)
+  for (const flag of [
+    "--font-loading",
+    "--filters",
+    "--fragmentation",
+    "--svg",
+    "--compositor",
+    "--animations",
+    "--canvas",
+    "--text-layout",
+    "--renderer",
   ]) {
-    const input =
-      name === "filter-effects-typescript"
-        ? html + "<style>main{filter:invert(1)}</style>"
-        : name === "web-animations-typescript"
-          ? html + "<style>@keyframes fade{to{opacity:0}}main{animation:fade 1s}</style>"
-          : html
-    const missing = spawnSync(bin("browser-ts"), args, { cwd, input })
-    equal(missing.status, 1)
-    equal(missing.stdout.length, 0)
-    match(missing.stderr.toString(), new RegExp("Install the optional " + name))
+    const args = ["render", "-", "-", flag]
+    if (flag === "--renderer") args.push("skia-typescript")
+    if (flag === "--text-layout") args.push("text-layout-typescript")
+    equal(run(bin("browser-ts"), args, html).toString("ascii", 1, 4), "PNG", flag)
   }
+  equal(run(bin("browser-ts"), ["pdf", "-", "-"], html).toString("ascii", 0, 5), "%PDF-")
 
   const examples = join(cwd, "node_modules/browser-typescript/examples")
+  const svg = join(examples, "svg/atlas.svg")
+  equal(JSON.parse(run(bin("svg-ts"), ["inspect", svg])).width, 720)
+  const raster = run(bin("svg-typescript"), ["render", "-", "-", "--height", "750"], readFileSync(svg))
+  equal(raster.readUInt32BE(16), 600)
+  equal(raster.readUInt32BE(20), 750)
+  const drawing = run(bin("pdf-ts"), [join(examples, "pdf/drawing.json"), "-"])
+  equal((await PDFDocument.load(drawing)).getTitle(), "An evening on the lake")
+  run(process.execPath, [join(examples, "pdf/guide.mjs"), "guide.pdf"])
+  equal((await PDFDocument.load(readFileSync(join(cwd, "guide.pdf")))).getPageCount(), 2)
+  const artwork = join(examples, "skia")
+  run(bin("skia-ts"), ["render", join(artwork, "sunset.svg"), "scene.png", "--scale", "0.5"])
+  deepEqual(JSON.parse(run(bin("skia-typescript"), ["inspect", "scene.png"])), {
+    format: "PNG",
+    width: 240,
+    height: 160,
+  })
+  run(process.execPath, [join(artwork, "poster.mjs"), "poster.png"])
+  await assertPreview(
+    readFileSync(join(cwd, "poster.png")),
+    readFileSync(join(artwork, "north-coast.png")),
+    "North Coast",
+  )
+  if (process.argv.includes("--browser")) {
+    const { checkBrowserBundle } = await import("./skia/bundle.mjs")
+    await checkBrowserBundle(cwd, examples)
+  }
+
   const guide = readFileSync(join(examples, "guide.png"))
   equal(guide.readUInt32BE(16), 1000)
   equal(guide.readUInt32BE(20), 660)
@@ -219,7 +244,7 @@ try {
   equal(interactive.readUInt32BE(20), 400)
 
   console.log(
-    `Verified ${tar.filename} (${tar.size} bytes), strict TypeScript imports, navigation, script evaluation, inspection, both CLI names and PNG output.`,
+    `Verified ${tar.filename} (${tar.size} bytes), strict TypeScript imports, navigation, script evaluation, inspection, all CLI aliases, PNG and PDF output.`,
   )
 } finally {
   rmSync(cwd, { recursive: true, force: true })

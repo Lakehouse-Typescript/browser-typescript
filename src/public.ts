@@ -9,6 +9,11 @@ export interface Rect extends Viewport {
 
 export type Renderer = "native" | "skia-typescript"
 
+/** A caller-owned, top-down image with four straight-alpha bytes per pixel. */
+export interface PixelFrame extends Viewport {
+  data: Uint8ClampedArray
+}
+
 export interface ScreenshotOptions {
   /** Seek the document animation clock before capture, in milliseconds. */
   time?: number

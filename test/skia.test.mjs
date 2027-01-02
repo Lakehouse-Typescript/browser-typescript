@@ -1,18 +1,9 @@
 import { deepEqual, equal, ok, throws } from "node:assert/strict"
-import { createRequire } from "node:module"
+import { Surface } from "browser-typescript/skia"
 import { test } from "node:test"
 import { createCanvas, loadImage } from "@napi-rs/canvas"
 import { Page } from "browser-typescript"
 
-const require = createRequire(import.meta.url)
-let available = true
-try {
-  require.resolve("skia-typescript")
-} catch (error) {
-  if (error.code !== "MODULE_NOT_FOUND") throw error
-  available = false
-}
-const peer = { skip: available ? false : "Optional skia-typescript peer is absent" }
 const skia = { renderer: "skia-typescript" }
 const red = [255, 0, 0, 255],
   blue = [0, 0, 255, 255],
@@ -54,11 +45,6 @@ test("native stays the default and the optional renderer is chosen explicitly", 
   deepEqual(png, p.screenshot({ renderer: "native" }))
   throws(() => p.screenshot({ renderer: "unknown" }), /renderer/)
   throws(() => p.screenshot({ ...skia, scale: 0 }), RangeError)
-  if (!available) {
-    throws(() => p.screenshot(skia), /optional skia-typescript peer/)
-    return
-  }
-  const { Surface } = require("skia-typescript")
   const encode = t.mock.method(Surface.prototype, "encodeToBytes")
   p.screenshot(skia)
   equal(encode.mock.callCount(), 1)
@@ -66,7 +52,7 @@ test("native stays the default and the optional renderer is chosen explicitly", 
   equal(encode.mock.callCount(), 1)
 })
 
-test("Skia draws solid colors, transparent backgrounds, gradient stops and hard edges", peer, async (t) => {
+test("Skia draws solid colors, transparent backgrounds, gradient stops and hard edges", async (t) => {
   const p = await page(
     t,
     "<header></header><main></main>",
@@ -80,7 +66,7 @@ test("Skia draws solid colors, transparent backgrounds, gradient stops and hard 
   deepEqual(pixel(48, 58), [0, 0, 0, 0])
 })
 
-test("Skia clips oversized children inside a rounded border and composites a group once", peer, async (t) => {
+test("Skia clips oversized children inside a rounded border and composites a group once", async (t) => {
   const p = await page(
     t,
     "<main><div><aside></aside></div></main>",
@@ -94,7 +80,7 @@ test("Skia clips oversized children inside a rounded border and composites a gro
   deepEqual(pixel(58, 26), white)
 })
 
-test("Skia rerenders control state and bundled glyphs with spacing and decorations", peer, async (t) => {
+test("Skia rerenders control state and bundled glyphs with spacing and decorations", async (t) => {
   const p = await page(
     t,
     '<input type="checkbox" checked><input type="radio" checked><div>Ab cd</div>',
@@ -116,35 +102,31 @@ test("Skia rerenders control state and bundled glyphs with spacing and decoratio
   deepEqual(next.pixel(34, 10), blue)
 })
 
-test(
-  "Skia draws decoded images with object-fit and reuses the loaded asset across frames",
-  peer,
-  async (t) => {
-    const source = createCanvas(20, 10)
-    const brush = source.getContext("2d")
-    brush.fillStyle = "red"
-    brush.fillRect(0, 0, 10, 10)
-    brush.fillStyle = "blue"
-    brush.fillRect(10, 0, 10, 10)
-    const p = await page(
-      t,
-      '<img src="' + source.toDataURL() + '">',
-      "img{display:block;width:48px;height:48px;object-fit:contain;object-position:bottom}",
-    )
-    deepEqual(p.errors, [])
-    equal(p.query("img").naturalWidth, 20)
-    const { pixel } = await decode(p.screenshot(skia))
-    deepEqual(pixel(8, 12), white)
-    deepEqual(pixel(9, 36), red)
-    deepEqual(pixel(39, 36), blue)
-    p.query("img").style.objectPosition = "top"
-    const moved = await decode(p.screenshot(skia))
-    deepEqual(moved.pixel(8, 12), red)
-    deepEqual(moved.pixel(39, 36), white)
-  },
-)
+test("Skia draws decoded images with object-fit and reuses the loaded asset across frames", async (t) => {
+  const source = createCanvas(20, 10)
+  const brush = source.getContext("2d")
+  brush.fillStyle = "red"
+  brush.fillRect(0, 0, 10, 10)
+  brush.fillStyle = "blue"
+  brush.fillRect(10, 0, 10, 10)
+  const p = await page(
+    t,
+    '<img src="' + source.toDataURL() + '">',
+    "img{display:block;width:48px;height:48px;object-fit:contain;object-position:bottom}",
+  )
+  deepEqual(p.errors, [])
+  equal(p.query("img").naturalWidth, 20)
+  const { pixel } = await decode(p.screenshot(skia))
+  deepEqual(pixel(8, 12), white)
+  deepEqual(pixel(9, 36), red)
+  deepEqual(pixel(39, 36), blue)
+  p.query("img").style.objectPosition = "top"
+  const moved = await decode(p.screenshot(skia))
+  deepEqual(moved.pixel(8, 12), red)
+  deepEqual(moved.pixel(39, 36), white)
+})
 
-test("Skia scales viewport and full-page captures while fixed items stay anchored", peer, async (t) => {
+test("Skia scales viewport and full-page captures while fixed items stay anchored", async (t) => {
   const p = await page(
     t,
     "<main></main><aside></aside>",

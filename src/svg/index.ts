@@ -1,0 +1,82 @@
+import {
+  compileSVG,
+  type DrawingContext,
+  type Image,
+  type Picture,
+  type SVGOptions,
+  type SVGScene,
+} from "../skia/index.js"
+import { type SVGSource, markup, typeface } from "./svg-input.js"
+export type { SVGSource } from "./svg-input.js"
+
+export type { DrawingContext, Image, Picture, Rect } from "../skia/index.js"
+
+export interface RenderOptions {
+  width?: number
+  height?: number
+  scale?: number
+  background?: string
+  /** A TrueType, OpenType or WOFF font for text outlines. */
+  fontData?: Uint8Array
+}
+export interface PDFOptions extends RenderOptions {
+  /** Require an entirely vector document, or allow one bounded raster fallback. */
+  fallback?: "error" | "raster"
+  /** Raster fallback resolution in pixels per SVG unit. */
+  rasterScale?: number
+  title?: string
+}
+
+/** A reusable drawing with intrinsic dimensions in CSS pixels. */
+export class SVGDocument {
+  readonly #scene: SVGScene
+  constructor(source: SVGSource) {
+    this.#scene = compileSVG(markup(source))
+  }
+  get width() {
+    return this.#scene.width
+  }
+  get height() {
+    return this.#scene.height
+  }
+  get viewBox() {
+    return this.#scene.viewBox
+  }
+  get hasText() {
+    return this.#scene.hasText
+  }
+
+  #options({ width, height, scale, background, fontData }: RenderOptions): SVGOptions {
+    return { width, height, scale, background, typeface: this.hasText ? typeface(fontData) : undefined }
+  }
+
+  /** Draw into the caller's transform, restoring its clip and matrix on return. */
+  draw(canvas: DrawingContext, options: RenderOptions = {}): void {
+    this.#scene.draw(canvas, this.#options(options))
+  }
+  toPicture(options: RenderOptions = {}): Picture {
+    return this.#scene.toPicture(this.#options(options))
+  }
+  toImage(options: RenderOptions = {}): Image {
+    return this.#scene.render(this.#options(options))
+  }
+  toPNG(options: RenderOptions = {}): Uint8Array {
+    return this.toImage(options).encodeToBytes()
+  }
+  /** Export one page at 96 CSS pixels per inch, loading the PDF writer on demand. */
+  async toPDF(options: PDFOptions = {}): Promise<Uint8Array> {
+    const picture = this.toPicture(options)
+    const { right, bottom } = picture.cullRect
+    const { PDFDocument } = await import("../pdf/index.js")
+    const pdf = new PDFDocument({ title: options.title })
+    const page = pdf.addPage({ width: right * 0.75, height: bottom * 0.75 })
+    page
+      .scale(0.75, 0.75)
+      .drawPicture(picture, 0, 0, { fallback: options.fallback, scale: options.rasterScale ?? 1 })
+    return pdf.save()
+  }
+}
+
+export function parseSVG(source: SVGSource): SVGDocument {
+  return new SVGDocument(source)
+}

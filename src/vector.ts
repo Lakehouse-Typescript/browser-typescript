@@ -1,25 +1,18 @@
 import { createCanvas, ImageData, type Canvas } from "@napi-rs/canvas"
-import { peer } from "./peers.js"
+import { loadSVG } from "./renderers.js"
+import type { Picture } from "./skia/index.js"
+import type { SVGDocument } from "./svg/index.js"
 import { prepareImage } from "./resource-image.js"
 import type { AssetError } from "./resource-options.js"
 import type { Box } from "./types.js"
 import type { Style } from "./style.js"
 
 type Size = { width: number; height: number }
-interface Artwork {
-  toPicture(size: Size): unknown
-  toImage(size: Size): { readPixels(): Uint8ClampedArray }
-}
-interface SVGPackage {
-  parseSVG(source: string): Artwork
-}
-const parser = () => peer<SVGPackage>("svg-typescript").parseSVG
-
 // Intrinsic dimensions come from the prepared resource. Screen and canvas
 // consumers can request pixels at different sizes, while print uses a picture.
 export class Vector {
-  readonly #art: Artwork
-  #picture?: Size & { value: unknown }
+  readonly #art: SVGDocument
+  #picture?: Size & { value: Picture }
   #bitmap?: Canvas
   #inline?: Vector
   #error?: AssetError
@@ -28,7 +21,7 @@ export class Vector {
     readonly width: number,
     readonly height: number,
   ) {
-    this.#art = parser()(source)
+    this.#art = loadSVG().parseSVG(source)
   }
   update(box: Box, styles: Map<Element, Style>, errors: AssetError[]) {
     // A live edit can temporarily leave a viewBox or a local reference invalid.
@@ -84,7 +77,4 @@ export function bindVector(box: Box, styles: Map<Element, Style>, errors: AssetE
     box.content.height > 0
   )
     box.image.update(box, styles, errors)
-}
-export function requireSVG() {
-  parser()
 }

@@ -1,5 +1,5 @@
-import { loadDocumentFonts, requireFontLoading, type LoadedFonts } from "./font-loading.js"
-import { Vector, requireSVG } from "./vector.js"
+import { loadDocumentFonts, type LoadedFonts } from "./font-loading.js"
+import { Vector } from "./vector.js"
 import { constants } from "node:fs"
 import { open, realpath } from "node:fs/promises"
 import { extname, isAbsolute, relative, resolve, sep } from "node:path"
@@ -155,8 +155,6 @@ export class Resources {
     options: ResourceOptions = {},
     readonly svg = false,
   ) {
-    if (svg) requireSVG()
-    if (options.fontLoading) requireFontLoading()
     const { timeout, maxBytes, maxAssets, maxAssetBytes, subresources, fileRoot } = options
     for (const [name, value] of Object.entries({ timeout, maxBytes, maxAssets, maxAssetBytes })) {
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0 || value > 0x7fffffff)) {

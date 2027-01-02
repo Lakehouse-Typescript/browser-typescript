@@ -14,9 +14,11 @@ interface ClassSubject {
   direct: boolean
 }
 
+type Specificity = { A: number; B: number; C: number }
+
 interface Query {
   query: string
-  specificity: ReturnType<typeof calculate>
+  specificity: Specificity
   index?: "tag" | "id" | "class" | ClassSubject
 }
 const sheetCache = syntaxCache<ChildNode[]>(64 * 1024)
@@ -82,7 +84,7 @@ export interface Block {
   important: boolean
   layer: Layer
   sourceOrder: number
-  specificity: ReturnType<typeof calculate>
+  specificity: Specificity
   declarations: Declaration[]
   source?: { owner: Element; sheetIndex: number; selector: string; layer?: string }
 }

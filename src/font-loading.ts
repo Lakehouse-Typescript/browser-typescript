@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
-import { peer } from "./peers.js"
+import { loadFonts } from "./renderers.js"
+import type { FontFace as Face, FontRule as Rule, FontCatalog as Catalog } from "./font-loading/index.js"
 import { matchesMedia } from "./css-media.js"
 import type { SheetSourceMap } from "./resource-css.js"
 import type { AssetError } from "./resource-options.js"
@@ -7,54 +8,6 @@ import type { Viewport } from "./public.js"
 import type { Style } from "./style.js"
 
 type Ranges = readonly (readonly [number, number])[]
-interface Rule {
-  family: string
-  style: string
-  weight: string
-  stretch: string
-  display: string
-  unicodeRange: string
-  ranges: Ranges
-  media: readonly string[]
-  supports: readonly string[]
-}
-interface Face {
-  rule: Rule
-  status: "loaded" | "error"
-  font?: { data: Uint8Array }
-  error?: AssetError
-}
-interface Query {
-  families: string[]
-  weight?: string
-  style?: string
-  stretch?: string
-}
-interface Catalog {
-  ready: Promise<unknown>
-  faces: readonly Face[]
-  errors: AssetError[]
-  match(query: string | Query, text?: string, include?: (face: Face) => boolean): Face[]
-}
-interface FontPackage {
-  parseFontFaces(
-    css: string,
-    options: { media: string; baseURL: (offset: number) => string; limit: number },
-  ): Rule[]
-  parseFontQuery(cssFont: string): Query
-  FontCatalog: new (
-    rules: Rule[],
-    options: {
-      fetch: (url: string) => Promise<Uint8Array>
-      local: (name: string) => Uint8Array | undefined
-      signal?: AbortSignal
-      maxDecodedBytes: number
-    },
-  ) => Catalog
-}
-export function requireFontLoading() {
-  return peer<FontPackage>("font-loading-typescript")
-}
 
 export interface WebFont {
   id: string
@@ -95,7 +48,7 @@ export async function loadDocumentFonts(
   maxBytes: number,
   signal?: AbortSignal,
 ): Promise<LoadedFonts> {
-  const { parseFontFaces, FontCatalog } = requireFontLoading()
+  const { parseFontFaces, FontCatalog } = loadFonts()
   const rules: Rule[] = []
   for (const el of document.querySelectorAll("style,link")) {
     if (el.hasAttribute("disabled") || el.closest("svg")) continue
@@ -181,7 +134,7 @@ const documents = new WeakMap<Document, LoadedFonts | undefined>()
 function selected(document: Document, cssFont?: string, text = " ") {
   const fonts = documents.get(document)
   if (!fonts) {
-    if (cssFont !== undefined) requireFontLoading().parseFontQuery(cssFont)
+    if (cssFont !== undefined) loadFonts().parseFontQuery(cssFont)
     return []
   }
   const window = document.defaultView!

@@ -1,4 +1,4 @@
-// Local integration suite. Run after linking the rendering packages and installing Poppler.
+// Local integration checks use Poppler to inspect the rendered PDF.
 import { deepEqual, equal, match, doesNotMatch, ok, rejects, throws } from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
@@ -197,9 +197,7 @@ test("line breaks and break-inside keep short blocks together on small sheets", 
 test("text shaping uses caller-supplied fonts across PNG backends and subsets them for print", async (t) => {
   const fonts = ["Arabic", "Devanagari"].map((family) => ({
     family,
-    data: readFileSync(
-      new URL("../../text-layout-typescript/test/fonts/NotoSans" + family + "-Regular.ttf", import.meta.url),
-    ),
+    data: readFileSync(new URL("./text-layout/fonts/NotoSans" + family + "-Regular.ttf", import.meta.url)),
   }))
   const page = new Page({ viewport, textLayout: { fonts } })
   t.after(() => page.close())
@@ -270,9 +268,7 @@ test("the installed CLI writes only PDF bytes on stdout and validates options", 
 })
 
 test("directional alignment and partial search follow visual glyph positions", async (t) => {
-  const data = readFileSync(
-    new URL("../../text-layout-typescript/test/fonts/NotoSansHebrew-Regular.ttf", import.meta.url),
-  )
+  const data = readFileSync(new URL("./text-layout/fonts/NotoSansHebrew-Regular.ttf", import.meta.url))
   const page = new Page({
     viewport: { width: 400, height: 100 },
     textLayout: { fonts: [{ family: "Hebrew", data }] },
@@ -301,10 +297,7 @@ test("directional alignment and partial search follow visual glyph positions", a
 })
 
 test("Chart.js draws and updates an HTML canvas from the host", async (t) => {
-  const { createRequire } = await import("node:module")
-  const Chart = createRequire(new URL("../../canvas-typescript/package.json", import.meta.url))(
-    "chart.js/auto",
-  )
+  const { default: Chart } = await import("chart.js/auto")
   const page = new Page({
     viewport: { width: 400, height: 240 },
     renderer: "skia-typescript",

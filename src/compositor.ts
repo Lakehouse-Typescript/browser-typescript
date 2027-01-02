@@ -1,31 +1,10 @@
-import { peer } from "./peers.js"
+import { resolveTransform, type Matrix } from "./compositor/index.js"
 import { isReplaced } from "./geometry.js"
 import { length } from "./style.js"
 import type { Box, Rect, TextRun, Viewport } from "./types.js"
 
-// Keep the native-only installation independent of the optional public types.
-export interface Matrix {
-  readonly a: number
-  readonly b: number
-  readonly c: number
-  readonly d: number
-  readonly e: number
-  readonly f: number
-  concat(other: Matrix): Matrix
-  inverse(): Matrix | null
-  mapPoint(x: number, y: number): { x: number; y: number }
-  mapRect(rect: Rect): Rect
-}
-interface Compositor {
-  resolveTransform(
-    style: Box["style"],
-    reference: Rect,
-    resolve: (value: string, basis: number) => number,
-  ): Matrix | undefined
-}
-
+export type { Matrix } from "./compositor/index.js"
 export function createCompositor() {
-  const { resolveTransform } = peer<Compositor>("compositor-typescript")
   return (box: Box, viewport: Viewport) => {
     const s = box.style
     if (s.display === "inline" && !isReplaced(box.element)) return

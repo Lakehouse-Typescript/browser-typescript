@@ -1,6 +1,13 @@
 import { visualBox } from "./compositor.js"
 import { inline, isReplaced, lineHeight, move, positioned } from "./geometry.js"
-import { peer } from "./peers.js"
+import {
+  planPages,
+  planColumns,
+  columnGeometry,
+  type Column,
+  type ColumnOptions,
+  type FlowBox,
+} from "./css-fragmentation/index.js"
 import { length, type Style } from "./style.js"
 import { copyTextProfile } from "./text-layout.js"
 import type { Box, TextRun, Viewport } from "./types.js"
@@ -10,36 +17,8 @@ interface Range {
   start: number
   end: number
 }
-interface FlowBox extends Range {
-  style?: Style
-  atomic?: boolean
-  lines?: Range[]
-  children?: FlowBox[]
-}
 export interface PageRange extends Range {
   blank?: boolean
-}
-interface Column extends Range {
-  x: number
-}
-interface Options {
-  width: number
-  count?: number
-  gap: number
-  columnWidth?: number
-  direction: string
-  height?: number
-  fill: string
-  extent?: number
-  maxFragments: number
-}
-interface Library {
-  planPages(
-    blocks: FlowBox[],
-    options: { height: number; extent: number; direction: string; maxFragments: number },
-  ): PageRange[]
-  columnGeometry(options: Options): { width: number; count: number; gap: number }
-  planColumns(blocks: FlowBox[], options: Options): { fragments: Column[]; height: number; width: number }
 }
 interface Rule {
   x: number
@@ -117,7 +96,7 @@ function splitStyle(source: Style, first: boolean, last: boolean) {
 
 // Partition children once. A block spanning two columns gets two real border
 // boxes, keeping DOM identity and preserving the logical order of its text.
-function distribute(items: Child[], fragments: Column[], top: number, row: number, height: number) {
+function distribute(items: Child[], fragments: readonly Column[], top: number, row: number, height: number) {
   function column(y: number) {
     let low = 0,
       high = fragments.length
@@ -204,15 +183,14 @@ export interface Fragmentation {
 }
 
 export function createFragmentation(): Fragmentation {
-  const planner = peer<Library>("css-fragmentation-typescript")
   return {
     pages(root, height, limit) {
       const children = measure([root], 0, true)
-      return planner.planPages(children, {
+      return planPages(children, {
         height: limit,
         extent: height,
         maxFragments: 1000,
-        direction: root.style.direction,
+        direction: root.style.direction === "rtl" ? "rtl" : "ltr",
       })
     },
     columns(box, nodes, viewport, flow, styles) {
@@ -222,17 +200,18 @@ export function createFragmentation(): Fragmentation {
       if (!(count > 0) && !(desired >= 0)) return undefined
       const gap = Math.max(0, length(s["column-gap"], c.width, s, viewport, parseFloat(s["font-size"])))
       const width = c.width
-      const options: Options = {
+      const options: ColumnOptions = {
         width,
         count: count > 0 ? count : undefined,
         columnWidth: desired >= 0 ? Math.max(1, desired) : undefined,
         gap,
-        direction: s.direction,
-        fill: s["column-fill"] ?? "balance",
+        direction: s.direction === "rtl" ? "rtl" : "ltr",
+        fill:
+          s["column-fill"] === "auto" || s["column-fill"] === "balance-all" ? s["column-fill"] : "balance",
         maxFragments: 4096,
         height: Number.isFinite(c.height) ? Math.max(1, c.height) : undefined,
       }
-      const geometry = planner.columnGeometry(options)
+      const geometry = columnGeometry(options)
       if (geometry.count > 4096) throw new RangeError("Document exceeds the column count limit")
       const dividers: Rule[] = []
       rules.set(box, dividers)
@@ -254,7 +233,7 @@ export function createFragmentation(): Fragmentation {
           return
         }
         const blocks = measure(items, c.y, false)
-        const { fragments, height } = planner.planColumns(
+        const { fragments, height } = planColumns(
           [{ start: 0, end: extent, style: { orphans: s.orphans, widows: s.widows }, children: blocks }],
           { ...options, extent },
         )

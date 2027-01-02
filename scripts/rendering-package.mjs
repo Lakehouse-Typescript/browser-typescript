@@ -10,23 +10,10 @@ const cwd = mkdtempSync(join(tmpdir(), "browser-rendering-"))
 const run = (command, args, dir = cwd) =>
   execFileSync(command, args, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })
 try {
-  const packages = [
-    "skia-typescript",
-    "text-layout-typescript",
-    "canvas-typescript",
-    "pdf-typescript",
-    "browser-typescript",
-  ]
-  if (graphics) packages.push("compositor-typescript", "svg-typescript", "web-animations-typescript")
-  if (all)
-    packages.push("font-loading-typescript", "filter-effects-typescript", "css-fragmentation-typescript")
-  const archives = packages.map((name) => {
-    const [packed] = JSON.parse(
-      run("npm", ["pack", "--json", "--silent", "--pack-destination", cwd], resolve("..", name)),
-    )
-    assert.equal(packed.name, name)
-    return join(cwd, packed.filename)
-  })
+  const [packed] = JSON.parse(
+    run("npm", ["pack", "--json", "--silent", "--pack-destination", cwd], process.cwd()),
+  )
+  assert.equal(packed.name, "browser-typescript")
   writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module" }))
   run("npm", [
     "install",
@@ -34,15 +21,14 @@ try {
     "--no-fund",
     "--ignore-scripts",
     "--prefer-offline",
-    ...archives,
+    join(cwd, packed.filename),
     "@types/node@>=22",
   ])
-  run("npm", ["ls", ...packages])
+  run("npm", ["ls", packed.name])
   const sources = graphics ? ["rendering-consumer", "graphics-consumer"] : ["rendering-consumer"]
   if (all) sources.push("advanced-consumer")
   for (const name of sources) copyFileSync("scripts/" + name + ".ts", join(cwd, name + ".ts"))
-  run(process.execPath, [
-    resolve("node_modules/typescript/bin/tsc"),
+  run(resolve("node_modules/.bin/tsc"), [
     "--strict",
     "--target",
     "ES2023",
@@ -148,9 +134,7 @@ try {
     assert.deepEqual(result, [1, "Atlas", 170])
   }
   console.log(
-    "Verified " +
-      packages.length +
-      " archives in one application, including strict TypeScript, the installed demos, PNG and searchable PDF.",
+    "Verified one browser package, including strict TypeScript, installed demos, PNG and searchable PDF.",
   )
 } catch (error) {
   if (error.stdout) console.error(error.stdout)

@@ -1,70 +1,20 @@
 import type { Shaper, ShapedRun } from "./text-layout.js"
-import { peer } from "./peers.js"
+import { loadSkia } from "./renderers.js"
 import { readFileSync } from "node:fs"
 import { createCanvas, type Canvas, type Image as NativeImage } from "@napi-rs/canvas"
+import type {
+  Canvas as Drawing,
+  Image as RasterImage,
+  Surface,
+  Picture,
+  Typeface,
+  StrokeCap,
+} from "./skia/index.js"
 
-// Keep the peer optional. The published declaration files and default renderer
-// can both be used in a checkout with only the core dependencies installed.
 type Point = readonly [number, number]
-interface Path {
-  fillType: "evenOdd" | "winding"
-  moveTo(x: number, y: number): this
-  lineTo(x: number, y: number): this
-  close(): this
-  addRect(rect: unknown): this
-  addCircle(x: number, y: number, r: number): this
-  arcTo(rect: unknown, start: number, sweep: number): this
-}
-interface RasterImage {
-  makeShader(x: string, y: string, sampling: string): { withLocalMatrix(m: unknown): unknown }
-  blur(sigma: number): RasterImage
-}
-interface Surface {
-  width: number
-  height: number
-  readPixels(): Uint8ClampedArray
-  getCanvas(): Drawing
-  makeImageSnapshot(): RasterImage
-  encodeToBytes(): Uint8Array
-}
-interface Drawing {
-  save(): number
-  saveLayerAlpha(alpha: number): number
-  restore(): void
-  resetMatrix(): void
-  concat(matrix: unknown): void
-  setMatrix(matrix: unknown): void
-  getTotalMatrix(): { a: number; b: number; c: number; d: number; tx: number; ty: number }
-  translate(x: number, y: number): void
-  scale(x: number, y: number): void
-  clipPath(path: Path, op: "intersect", antialias: boolean): void
-  drawPath(path: Path, paint: object): void
-  drawRect(rect: unknown, paint: object): void
-  drawShapedText(layout: Shaper, runs: ShapedRun[], x: number, y: number, paint: object): void
-  drawText(text: string, x: number, y: number, font: unknown, paint: object): void
-  drawPicture(picture: unknown): void
-  drawImage(image: RasterImage, x: number, y: number): void
-  drawImageRect(image: RasterImage, src: unknown, dst: unknown, paint: object, sampling: string): void
-}
-interface Skia {
-  Surface: new (width: number, height: number) => Surface
-  Path: new () => Path
-  Matrix: new (a: number, b: number, c: number, d: number, tx: number, ty: number) => unknown
-  Shader: {
-    linearGradient(start: Point, end: Point, colors: string[], options: { positions: number[] }): unknown
-  }
-  Image: { fromRGBA(width: number, height: number, data: Uint8ClampedArray): RasterImage }
-  Typeface: { fromData(data: Uint8Array): unknown }
-  Font: new (face: unknown, size: number) => { measureText(text: string): number }
-  rect(x: number, y: number, width: number, height: number): unknown
-}
-
-let library: Skia | undefined
-const faces = new Map<string | Uint8Array, unknown>()
+const bundledFaces = new Map<string, Typeface>()
+const webFaces = new WeakMap<Uint8Array, Typeface>()
 const images = new WeakMap<NativeImage | Canvas, RasterImage>()
-function loadSkia() {
-  return (library ??= peer<Skia>("skia-typescript"))
-}
 
 class Gradient {
   readonly colors: string[] = []
@@ -96,7 +46,7 @@ function state() {
     fill: "black" as Ink,
     stroke: "black",
     width: 1,
-    cap: "butt",
+    cap: "butt" as StrokeCap,
     dash: [] as number[],
     filter: "none",
     smoothing: true,
@@ -104,7 +54,7 @@ function state() {
 }
 
 // The paint traversal and CSS geometry are common to both renderers. Paths,
-// gradients, clips, opacity groups and glyph outlines are rasterized by the peer.
+// gradients, clips, opacity groups and glyph outlines are rasterized by the TypeScript rasterizer.
 export class SkiaContext {
   readonly #s = loadSkia()
   readonly canvas: Surface
@@ -153,7 +103,7 @@ export class SkiaContext {
   set lineWidth(value: number) {
     this.#state.width = value
   }
-  set lineCap(value: string) {
+  set lineCap(value: StrokeCap) {
     this.#state.cap = value
   }
   set filter(value: string) {
@@ -261,7 +211,7 @@ export class SkiaContext {
       antiAlias: true,
     })
   }
-  drawPicture(picture: unknown, x: number, y: number) {
+  drawPicture(picture: Picture, x: number, y: number) {
     this.#drawing.save()
     this.#drawing.translate(x, y)
     this.#drawing.drawPicture(picture)
@@ -312,17 +262,24 @@ export class SkiaContext {
     letter: number,
     word: number,
   ) {
-    let face = faces.get(file)
-    if (!face) {
-      face = this.#s.Typeface.fromData(
-        typeof file === "string" ? readFileSync(new URL("../fonts/" + file, import.meta.url)) : file,
-      )
-      faces.set(file, face)
+    let face: Typeface
+    if (typeof file === "string") {
+      face =
+        bundledFaces.get(file) ??
+        this.#s.Typeface.fromData(readFileSync(new URL("../fonts/" + file, import.meta.url)))
+      bundledFaces.set(file, face)
+    } else {
+      // A closed page can release its downloaded font bytes and parsed face together.
+      face = webFaces.get(file) ?? this.#s.Typeface.fromData(file)
+      webFaces.set(file, face)
     }
     const font = new this.#s.Font(face, size)
     this.#draw((canvas) => {
       const paint = this.#paint()
-      if (!letter && !word) return canvas.drawText(text, x, y, font, paint)
+      if (!letter && !word) {
+        canvas.drawText(text, x, y, font, paint)
+        return
+      }
       let left = x
       for (const ch of text) {
         canvas.drawText(ch, left, y, font, paint)

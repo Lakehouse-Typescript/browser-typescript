@@ -1,4 +1,4 @@
-// Combined capabilities. Run with npm run link:all and Poppler installed.
+// Local integration checks use Poppler to inspect the rendered PDF.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { execFileSync } from "node:child_process"

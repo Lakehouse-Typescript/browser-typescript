@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert"
 import { readFile } from "node:fs/promises"
 import { Page, type PDFOptions, type TextLayoutOptions } from "browser-typescript"
-import { createCanvas } from "canvas-typescript"
-import { PDFDocument } from "pdf-typescript"
-import { Surface } from "skia-typescript"
-import { TextLayout } from "text-layout-typescript"
+import { createCanvas } from "browser-typescript/canvas"
+import { PDFDocument } from "browser-typescript/pdf"
+import { Surface } from "browser-typescript/skia"
+import { TextLayout } from "browser-typescript/text-layout"
 
 const data = await readFile(
   new URL("./node_modules/browser-typescript/fonts/LiberationSans-Regular.ttf", import.meta.url),

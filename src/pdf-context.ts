@@ -1,55 +1,23 @@
 import { readFileSync } from "node:fs"
 import { createCanvas, type Canvas, type Image } from "@napi-rs/canvas"
 import type { Box, Viewport } from "./types.js"
-import { peer } from "./peers.js"
+import { loadPDF } from "./renderers.js"
+import type {
+  PDFDocument as DocumentWriter,
+  PDFPage as Sheet,
+  LinkTarget as Link,
+  FillRule as Rule,
+  PathCommand,
+  SkiaPicture,
+} from "./pdf/index.js"
 
-type Path = (["M" | "L", number, number] | ["C", number, number, number, number, number, number] | ["Z"])[]
-type Rule = "nonzero" | "evenodd"
 type Radius = { x: number; y: number }
-type Link = string | { page: number; x: number; y: number }
-interface Ink {
-  fill?: string | Gradient
-  stroke?: string
-  lineWidth?: number
-  lineCap?: string
-  dash?: number[]
-  fillRule?: Rule
-}
-interface Sheet {
-  save(): void
-  restore(): void
-  translate(x: number, y: number): void
-  transform(a: number, b: number, c: number, d: number, e: number, f: number): void
-  drawPicture(picture: unknown, x: number, y: number): void
-  scale(x: number, y: number): void
-  opacity(alpha: number): void
-  clipRect(x: number, y: number, w: number, h: number): void
-  clipPath(path: Path, rule?: Rule): void
-  drawPath(path: Path, paint: Ink): void
-  drawRect(x: number, y: number, w: number, h: number, paint: Ink): void
-  drawText(
-    text: string,
-    x: number,
-    y: number,
-    options: { font: string; size: number; color: string; characterSpacing: number; wordSpacing: number },
-  ): void
-  drawImage(bytes: Uint8Array, x: number, y: number, w: number, h: number): void
-  link(x: number, y: number, w: number, h: number, target: Link): void
-}
-interface DocumentWriter {
-  registerFont(name: string, bytes: Uint8Array): void
-  addPage(size: Viewport): Sheet
-  save(): Promise<Uint8Array>
-}
-
 export class PDFResources {
   readonly doc: DocumentWriter
   readonly #faces = new Map<string | Uint8Array, string>()
   readonly #images = new WeakMap<Image | Canvas, Uint8Array>()
   constructor(title: string, author?: string) {
-    const { PDFDocument } = peer<{
-      PDFDocument: new (info: { title: string; author?: string }) => DocumentWriter
-    }>("pdf-typescript")
+    const { PDFDocument } = loadPDF()
     this.doc = new PDFDocument({ title, author })
   }
   font(file: string | Uint8Array) {
@@ -106,7 +74,7 @@ function state() {
     fill: "black" as string | Gradient | Pattern,
     stroke: "black",
     width: 1,
-    cap: "butt",
+    cap: "butt" as CanvasLineCap,
     dash: [] as number[],
     a: 1,
     b: 0,
@@ -122,7 +90,7 @@ function state() {
 export class PDFContext {
   readonly #stack: ReturnType<typeof state>[] = []
   #state = state()
-  #path: Path = []
+  #path: PathCommand[] = []
   #frame?: { bounds: [number, number, number, number]; rounded: boolean }
   constructor(
     readonly canvas: Viewport,
@@ -174,7 +142,7 @@ export class PDFContext {
   set lineWidth(value: number) {
     this.#state.width = value
   }
-  set lineCap(value: string) {
+  set lineCap(value: CanvasLineCap) {
     this.#state.cap = value
   }
   // Vector shadow silhouettes and PDF viewer interpolation use their natural defaults.
@@ -262,7 +230,10 @@ export class PDFContext {
   fillRect(x: number, y: number, w: number, h: number) {
     if (w <= 0 || h <= 0) return
     const { fill } = this.#state
-    if (!(fill instanceof Pattern)) return this.page.drawRect(x, y, w, h, { fill })
+    if (!(fill instanceof Pattern)) {
+      this.page.drawRect(x, y, w, h, { fill })
+      return
+    }
     // A repeating root gradient paints a single bounded image under the vector content.
     const width = Math.ceil(w),
       height = Math.ceil(h)
@@ -276,7 +247,7 @@ export class PDFContext {
     brush.fillRect(0, 0, width, height)
     this.drawImage(background, x, y, w, h)
   }
-  drawPicture(picture: unknown, x: number, y: number) {
+  drawPicture(picture: SkiaPicture, x: number, y: number) {
     this.page.drawPicture(picture, x, y)
   }
   drawImage(image: Image | Canvas, x: number, y: number, w: number, h: number) {

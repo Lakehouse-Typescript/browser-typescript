@@ -1,9 +1,9 @@
 import { strict as assert } from "node:assert"
 import { Page, type AnimationHandle } from "browser-typescript"
-import { Matrix, Scene } from "compositor-typescript"
-import { parseSVG } from "svg-typescript"
-import { Timeline } from "web-animations-typescript"
-import { Surface } from "skia-typescript"
+import { Matrix, Scene } from "browser-typescript/compositor"
+import { parseSVG } from "browser-typescript/svg"
+import { Timeline } from "browser-typescript/web-animations"
+import { Surface } from "browser-typescript/skia"
 
 const art =
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path d="M0 0H32V32H0Z" fill="red"/></svg>'

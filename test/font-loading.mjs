@@ -2,14 +2,11 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
 import { createCanvas, loadImage } from "@napi-rs/canvas"
 import { Browser, Page } from "browser-typescript"
 
-const root = dirname(createRequire(import.meta.url).resolve("font-loading-typescript/package.json"))
 const ahem = readFileSync(new URL("./wpt/fonts/Ahem.ttf", import.meta.url))
-const mono = readFileSync(join(root, "examples/LiberationMono-Regular.woff2"))
+const mono = readFileSync(new URL("../examples/font-loading/LiberationMono-Regular.woff2", import.meta.url))
 const viewport = { width: 360, height: 100 }
 const url = "https://fonts.example/doc/page.html"
 const pageFor = (t, options = {}) => {

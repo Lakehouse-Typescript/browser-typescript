@@ -1,27 +1,10 @@
 import { createCanvas, ImageData, type Canvas } from "@napi-rs/canvas"
-import { peer } from "./peers.js"
+import { loadCanvas } from "./renderers.js"
+import type { Canvas as Bitmap, CanvasRenderingContext2D } from "./canvas/index.js"
 import { Vector } from "./vector.js"
 import type { ImageAsset } from "./types.js"
 import type { View } from "./view.js"
 
-interface Bitmap {
-  width: number
-  height: number
-  version: number
-  resize(w: number, h: number): void
-  readPixels(): Uint8ClampedArray
-  getContext(name: "2d"): CanvasRenderingContext2D
-  toDataURL(): string
-  toBuffer(): Uint8Array
-}
-interface CanvasPackage {
-  createCanvas(width: number, height: number, options: { owner: HTMLCanvasElement }): Bitmap
-  CanvasRenderingContext2D: unknown
-  CanvasGradient: unknown
-  CanvasPattern: unknown
-  Path2D: unknown
-  ImageData: unknown
-}
 interface Entry {
   source: Bitmap
   context: CanvasRenderingContext2D
@@ -70,7 +53,7 @@ function imageSource(image: ImageAsset) {
 }
 
 export function installCanvas(view: View) {
-  const lib = peer<CanvasPackage>("canvas-typescript")
+  const lib = loadCanvas()
   const win = view.dom.window
   for (const name of [
     "CanvasRenderingContext2D",

@@ -20,6 +20,7 @@ import type {
   Rect,
   Viewport,
   ScreenshotOptions,
+  PixelFrame,
   TextMatch,
   Renderer,
   PDFOptions,
@@ -541,9 +542,18 @@ export class Page {
     return previewSheets(this.#view, { ...options, renderer: options.renderer ?? this.#session.renderer })
   }
 
-  screenshot(options?: ScreenshotOptions): Uint8Array {
+  #captureOptions(options?: ScreenshotOptions) {
     if (options?.time !== undefined) this.seek(options.time)
-    return this.#view.screenshot({ ...options, renderer: options?.renderer ?? this.#session.renderer })
+    return { ...options, renderer: options?.renderer ?? this.#session.renderer }
+  }
+
+  screenshot(options?: ScreenshotOptions): Uint8Array {
+    return this.#view.capture("png", this.#captureOptions(options))
+  }
+
+  /** Render directly into RGBA8 pixels for video encoders and image processing. */
+  captureFrame(options?: ScreenshotOptions): PixelFrame {
+    return this.#view.capture("rgba", this.#captureOptions(options))
   }
 
   fill(target: string | Element, value: string) {

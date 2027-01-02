@@ -2,7 +2,7 @@ import { PDFContext } from "./pdf-context.js"
 import { filterLayers } from "./filters.js"
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from "@napi-rs/canvas"
 import { SkiaContext } from "./skia.js"
-import type { Renderer } from "./public.js"
+import type { Renderer, PixelFrame } from "./public.js"
 import { clipOverflow, drawBox, paddingFrame } from "./paint-box.js"
 import { background } from "./paint-style.js"
 import { drawText } from "./paint-text.js"
@@ -35,12 +35,26 @@ export function canvasBackground(root: Box) {
   )
 }
 
-export function paint(
-  root: Box,
-  viewport: Viewport,
-  options: PaintOptions = {},
-  sheet?: Viewport & { margin: number; blank?: boolean },
-): Uint8Array {
+type Sheet = Viewport & { margin: number; blank?: boolean }
+export function paint(root: Box, viewport: Viewport, options: PaintOptions = {}, sheet?: Sheet): Uint8Array {
+  const context = renderSurface(root, viewport, options, sheet)
+  return context instanceof SkiaContext
+    ? context.canvas.encodeToBytes()
+    : context.canvas.toBuffer("image/png")
+}
+
+export function paintPixels(root: Box, viewport: Viewport, options: PaintOptions): PixelFrame {
+  const context = renderSurface(root, viewport, options)
+  const { width, height } = context.canvas
+  // Native ImageData uses an external buffer. Give both renderers transferable storage.
+  const data =
+    context instanceof SkiaContext
+      ? context.canvas.readPixels()
+      : context.getImageData(0, 0, width, height).data.slice()
+  return { width, height, data }
+}
+
+function renderSurface(root: Box, viewport: Viewport, options: PaintOptions, sheet?: Sheet) {
   const { scale = 1, scrollX = 0, scrollY = 0 } = options
   const size = sheet ?? viewport
   const width = Math.round(size.width * scale),
@@ -72,9 +86,7 @@ export function paint(
     context.clip()
   }
   if (!sheet?.blank) paintTo(context, root, viewport, options)
-  return context instanceof SkiaContext
-    ? context.canvas.encodeToBytes()
-    : context.canvas.toBuffer("image/png")
+  return context
 }
 
 export function paintTo(

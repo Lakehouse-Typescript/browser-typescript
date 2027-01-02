@@ -1,11 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import { once } from "node:events"
-import { pipeline } from "node:stream/promises"
-import { spawn } from "node:child_process"
 import assert from "node:assert/strict"
 import { Page } from "browser-typescript"
+import { video } from "./video.mjs"
 
 const input = new URL("./graphics.html", import.meta.url)
 const page = new Page({
@@ -39,40 +37,7 @@ try {
   console.log("Saved the departure, midpoint, summit and print edition in build/")
   if (process.argv.includes("--video")) {
     await page.goto(input)
-    const encoder = spawn(
-      "ffmpeg",
-      [
-        "-v",
-        "error",
-        "-y",
-        "-framerate",
-        "24",
-        "-f",
-        "image2pipe",
-        "-c:v",
-        "png",
-        "-i",
-        "-",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "fast",
-        "-pix_fmt",
-        "yuv420p",
-        "-crf",
-        "17",
-        "-movflags",
-        "+faststart",
-        "build/crossing.mp4",
-      ],
-      { stdio: ["pipe", "inherit", "inherit"] },
-    )
-    async function* frames() {
-      for (let frame = 0; frame < 288; frame++)
-        yield page.screenshot({ time: (frame * 1000) / 24, renderer: "native" })
-    }
-    const [[status]] = await Promise.all([once(encoder, "close"), pipeline(frames(), encoder.stdin)])
-    assert.equal(status, 0)
+    await video(page, "build/crossing.mp4", 12)
     console.log("Saved the 12-second round trip in build/crossing.mp4")
   }
 } finally {
