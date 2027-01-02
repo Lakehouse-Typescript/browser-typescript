@@ -115,6 +115,8 @@ Use `node dist/cli.js text examples/guide.html --selector h1` to print `Lake Sil
 
 ## Install from source
 
+For TypeScript projects with an explicit `compilerOptions.lib` list, include `"DOM"` alongside your ECMAScript library for the page and document APIs. For example, use `"lib": ["ES2024", "DOM"]`.
+
 ### Run the local CLI
 
 After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `browser-ts`.
